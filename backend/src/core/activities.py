@@ -9,6 +9,7 @@ import math
 
 ACTIVITIES = {
     "cricket": {
+        "ventilation_m3h": 1.7, "cold_min_c": 12, "fog_weight": 1.0, "dark": "exclude", "traffic_weight": 0.2, "crowd": False,
         "label": "Cricket",
         "osm_sports": ["cricket"],
         "duration_h": 2,
@@ -17,6 +18,7 @@ ACTIVITIES = {
         "venue_word": "ground or box-cricket turf",
     },
     "football": {
+        "ventilation_m3h": 2.9, "cold_min_c": 8, "fog_weight": 0.5, "dark": 8, "traffic_weight": 0.2, "crowd": False,
         "label": "Football / turf",
         "osm_sports": ["soccer", "futsal"],
         "duration_h": 1,
@@ -25,6 +27,7 @@ ACTIVITIES = {
         "venue_word": "turf",
     },
     "badminton": {
+        "ventilation_m3h": 1.9, "cold_min_c": 10, "fog_weight": 0.2, "dark": 3, "traffic_weight": 0.2, "crowd": False,
         "label": "Badminton",
         "osm_sports": ["badminton"],
         "duration_h": 1,
@@ -33,6 +36,7 @@ ACTIVITIES = {
         "venue_word": "court",
     },
     "basketball": {
+        "ventilation_m3h": 2.8, "cold_min_c": 8, "fog_weight": 0.3, "dark": 12, "traffic_weight": 0.2, "crowd": False,
         "label": "Basketball",
         "osm_sports": ["basketball"],
         "duration_h": 1,
@@ -41,6 +45,7 @@ ACTIVITIES = {
         "venue_word": "court",
     },
     "tennis": {
+        "ventilation_m3h": 2.4, "cold_min_c": 10, "fog_weight": 0.5, "dark": 15, "traffic_weight": 0.2, "crowd": False,
         "label": "Tennis",
         "osm_sports": ["tennis"],
         "duration_h": 1,
@@ -49,6 +54,7 @@ ACTIVITIES = {
         "venue_word": "court",
     },
     "run": {
+        "ventilation_m3h": 2.9, "cold_min_c": 4, "fog_weight": 0.8, "dark": 25, "traffic_weight": 0.7, "crowd": False,
         "label": "Run or walk",
         "osm_sports": ["running"],
         "osm_kinds": ["park"],
@@ -58,6 +64,7 @@ ACTIVITIES = {
         "venue_word": "park",
     },
     "errands": {
+        "ventilation_m3h": 1.2, "cold_min_c": 5, "fog_weight": 0.4, "dark": 0, "traffic_weight": 1.0, "crowd": True,
         "label": "Groceries & errands",
         "osm_kinds": ["shop"],
         "duration_h": 1,
@@ -66,6 +73,15 @@ ACTIVITIES = {
         "venue_word": "shop",
     },
 }
+
+# Criteria fields (used by core/scoring.py):
+#   ventilation_m3h  breathing rate during the activity (US EPA Exposure Factors
+#                    Handbook ranges: light ~1.2, moderate ~1.6-1.9, vigorous ~2.4-3.0)
+#   cold_min_c       below this, cold dry air starts to matter for this activity
+#   fog_weight       how much low visibility hurts (cricket ball, runners on roads)
+#   dark             "exclude" = needs daylight; a number = penalty for after dark
+#   traffic_weight   exposure to rush-hour roads on the way / during the activity
+#   crowd            shops get busy in the evening
 
 # Worst-likely PM2.5 limits: (fine, caution). Above caution: avoid / go indoors.
 LIMITS = {"high": (60, 120), "medium": (90, 200), "low": (120, 250)}

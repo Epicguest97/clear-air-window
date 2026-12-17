@@ -32,8 +32,8 @@ export function clientId() {
 
 const withClient = (opts = {}) => ({ ...opts, headers: { "x-client-id": clientId(), ...(opts.headers || {}) } });
 
-export const getPlan = ({ lat, lon, activity, people }) =>
-  call(`/plan?${new URLSearchParams({ lat: lat.toFixed(3), lon: lon.toFixed(3), activity, people })}`, withClient());
+export const getPlan = ({ lat, lon, activity, people, when = [] }) =>
+  call(`/plan?${new URLSearchParams({ lat: lat.toFixed(3), lon: lon.toFixed(3), activity, people, when: when.join(",") })}`, withClient());
 export const getVenues = ({ lat, lon, activity }) =>
   call(`/venues?${new URLSearchParams({ lat: lat.toFixed(3), lon: lon.toFixed(3), activity })}`, withClient());
 export const getGames = ({ lat, lon, activity }) =>

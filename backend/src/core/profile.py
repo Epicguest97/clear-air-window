@@ -110,8 +110,14 @@ def upcoming_slots(now, slots=None, days=2):
     return out
 
 
-def project(estimate, profile, learned, now, slot):
-    """Project a ground's current estimate onto a slot."""
+def project(estimate, profile, learned, now, slot, cams_ratio=None):
+    """Project a ground's current estimate onto a slot.
+
+    cams_ratio: forecast PM2.5 at the slot / forecast now (CAMS via Open-Meteo). When
+    given, it's blended 60/40 with the station's usual daily cycle, because the
+    forecast knows about tomorrow's wind and fog while the cycle knows the local
+    pattern.
+    """
     if estimate["value"] is None:
         return {"value": None, "low": None, "high": None, "projected": True, "band": band_for(None)}
 
@@ -125,9 +131,14 @@ def project(estimate, profile, learned, now, slot):
         ratio, extra_rel = 1.0, 0.0
     else:
         ratio = slot_factor / now_factor
+        if cams_ratio is not None:
+            ratio = 0.6 * cams_ratio + 0.4 * ratio
         # The further ahead and the less we know about this place's daily cycle,
-        # the wider the band.
-        extra_rel = (0.05 if learned else 0.10) + 0.005 * hours_ahead
+        # the wider the band. A same-day weather forecast narrows it a little.
+        base = 0.05 if learned else 0.10
+        if cams_ratio is not None:
+            base = min(base, 0.06)
+        extra_rel = base + 0.005 * hours_ahead
 
     value = estimate["value"] * ratio
     half = estimate["half_width"] * ratio + value * extra_rel

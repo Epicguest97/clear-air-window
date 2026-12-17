@@ -14,6 +14,20 @@ REGIONS = {
         "zoom": 11,
         "station_radius_km": 30,
     },
+    "noida": {
+        "id": "noida",
+        "name": "Noida",
+        "center": (28.5700, 77.3500),
+        "zoom": 12,
+        "station_radius_km": 30,
+    },
+    "gurgaon": {
+        "id": "gurgaon",
+        "name": "Gurgaon",
+        "center": (28.4600, 77.0500),
+        "zoom": 12,
+        "station_radius_km": 30,
+    },
     "greater-noida": {
         "id": "greater-noida",
         "name": "Greater Noida",

@@ -33,6 +33,10 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setenv("STORE", "file")
     monkeypatch.setenv("STORE_PATH", str(tmp_path / "store.json"))
     monkeypatch.setattr(repo_mod, "_repo", None)
+    import core.weather as weather_mod
+
+    weather_mod._cache.clear()
+    monkeypatch.setattr(weather_mod, "fetch", lambda lat, lon: (_ for _ in ()).throw(OSError("offline in tests")))
     calls = []
     monkeypatch.setattr(venues_mod, "fetch_overpass", lambda cells: calls.append(cells) or FAKE_OSM)
     r = repo_mod.get_repo()
@@ -96,8 +100,8 @@ def test_best_windows_respect_hours_and_dont_overlap():
     for s in hourly_slots(NOW, 24):
         v = 100 if 14 <= s["hour"] <= 16 else 300
         hourly.append({**s, "value": v, "low": v - 20, "high": v + 20, "projected": not s["in_progress"], "band": {}})
-    wins = best_windows(hourly, "cricket", ACTIVITIES["cricket"])
-    assert wins[0]["label"] == "2–4 PM"
+    wins, cleanest, _ = best_windows(hourly, "cricket", ACTIVITIES["cricket"])
+    assert wins[0]["label"] == "2–4 PM" and cleanest["label"] == "2–4 PM"
     for a in wins:
         h = int(a["start"][11:13])
         assert 6 <= h and h + 2 <= 18

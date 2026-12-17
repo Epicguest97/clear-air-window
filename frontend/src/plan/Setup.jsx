@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ACTIVITIES, PLACES } from "../prefs.js";
+import { ACTIVITIES, PLACES, WHEN } from "../prefs.js";
 
 export default function Setup({ prefs, onChange, pickMode, setPickMode }) {
   const [locating, setLocating] = useState(false);
@@ -61,6 +61,22 @@ export default function Setup({ prefs, onChange, pickMode, setPickMode }) {
               {a.label}
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="setup__group">
+        <span className="setup__label" id="when-l">When can you go</span>
+        <div className="chips" role="group" aria-labelledby="when-l">
+          <button className="chip-lg" aria-pressed={!prefs.when?.length} onClick={() => onChange({ when: [] })}>Any time</button>
+          {WHEN.map((w) => {
+            const on = prefs.when?.includes(w.key);
+            return (
+              <button key={w.key} className="chip-lg" aria-pressed={!!on}
+                onClick={() => onChange({ when: on ? prefs.when.filter((x) => x !== w.key) : [...(prefs.when || []), w.key] })}>
+                {w.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

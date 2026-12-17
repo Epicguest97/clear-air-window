@@ -15,9 +15,11 @@ import uuid
 from datetime import timedelta
 from urllib.parse import urlparse
 
-from core.activities import ACTIVITIES, get_activity, group_advice, verdict
+from core.activities import ACTIVITIES, LIMITS, get_activity, group_advice, verdict
 from core.estimate import band_for, estimate_ground, haversine_km, iso_utc, parse_ts
 from core.outlook import best_windows, point_outlook, window_now
+from core.scoring import TIMES_OF_DAY
+from core.weather import get_weather
 from core.regions import REGIONS, region_for
 from core.repo import get_repo
 from core.venues import venues_near
@@ -122,8 +124,12 @@ def plan(params, now):
 
     stations = nearby_stations(lat, lon)
     profiles = {s["id"]: s.get("profile") for s in stations}
-    est, hourly, learned = point_outlook(lat, lon, stations, profiles, now)
-    windows = best_windows(hourly, activity_key, activity)
+    when = {w for w in (params.get("when") or "").split(",") if w}
+    if when - set(TIMES_OF_DAY):
+        raise BadRequest(f"when must be any of: {', '.join(TIMES_OF_DAY)}")
+    weather = get_weather(lat, lon, now)
+    est, hourly, shape = point_outlook(lat, lon, stations, profiles, now, weather=weather)
+    windows, cleanest, excluded = best_windows(hourly, activity_key, activity, weather=weather, when=when)
     right_now = window_now(hourly, activity_key, activity)
 
     all_bad = bool(windows) and all(w["verdict"] == "avoid" for w in windows)
@@ -133,7 +139,7 @@ def plan(params, now):
 
     return {
         "now": iso_utc(now),
-        "location": {"lat": lat, "lon": lon, "region": region_for(lat, lon)},
+        "location": {"lat": lat, "lon": lon, "region": region_for(lat, lon), "region_name": REGIONS[region_for(lat, lon)]["name"]},
         "activity": {"key": activity_key, **{k: activity[k] for k in ("label", "duration_h", "intensity", "venue_word")}},
         "people": people,
         "group": group_advice(activity_key, people),
@@ -148,8 +154,14 @@ def plan(params, now):
         },
         "right_now": right_now,
         "hourly": hourly,
-        "profile_learned": learned,
+        "projection_shape": shape,
+        "weather_source": weather["source"],
+        "when": sorted(when),
         "best_windows": windows,
+        "cleanest_window": cleanest,
+        "excluded": excluded,
+        "criteria": {k: activity[k] for k in ("ventilation_m3h", "cold_min_c", "fog_weight", "dark", "traffic_weight", "crowd")},
+        "limits": list(LIMITS[activity["intensity"]]),
         "tip": tip,
         "games": games_near(lat, lon, activity_key, now, None, stations),
     }
@@ -179,7 +191,7 @@ def game_view(g, me, stations, now):
     hours_ahead = (start - now).total_seconds() / 3600
     if stations is not None and -1 <= hours_ahead <= 30:
         profiles = {s["id"]: s.get("profile") for s in stations}
-        _, hourly, _ = point_outlook(g["lat"], g["lon"], stations, profiles, now, hours=32)
+        _, hourly, _ = point_outlook(g["lat"], g["lon"], stations, profiles, now, hours=32, weather=get_weather(g["lat"], g["lon"], now))
         slot = next((h for h in hourly if parse_ts(h["start"]) <= start < parse_ts(h["end"])), None)
         if slot and slot["value"] is not None:
             air = {"value": slot["value"], "high": slot["high"], "band": slot["band"], "verdict": verdict(ACTIVITIES[g["activity"]], slot["high"])}

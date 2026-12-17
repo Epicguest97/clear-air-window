@@ -43,9 +43,25 @@ export default function HourStrip({ hourly, best, limits }) {
           );
         })}
       </div>
+      <div className="hours__wx" aria-hidden="true">
+        {hourly.map((h) => {
+          const w = h.weather || {};
+          const fog = w.visibility_m != null && w.visibility_m < 1000;
+          return (
+            <span key={h.key} className={`${w.dark ? "is-dark" : ""} ${fog ? "is-fog" : ""}`} title={w.temp_c != null ? `${Math.round(w.temp_c)}°C${fog ? ", fog" : ""}${w.dark ? ", dark" : ""}` : ""}>
+              {w.temp_c != null && h.hour % 3 === 0 ? `${Math.round(w.temp_c)}°` : ""}
+            </span>
+          );
+        })}
+      </div>
       <div className="hours__axis" aria-hidden="true">
         {hourly.map((h, i) => <span key={h.key}>{i === 0 ? "Now" : h.hour % 3 === 0 ? hourLabel(h.hour) : ""}</span>)}
       </div>
+      {hourly.some((h) => h.weather) && (
+        <p className="hours__legend" aria-hidden="true">
+          <span className="lg lg--dark" />Dark <span className="lg lg--fog" />Fog (under 1 km visibility) <span className="lg lg--temp">12°</span>Temperature
+        </p>
+      )}
       <figcaption className="sr-only">
         Hourly PM2.5 outlook for the next 24 hours.
         {hourly.filter((h) => h.value != null).map((h) => ` ${h.day} ${hourLabel(h.hour)}: ${Math.round(h.low)} to ${Math.round(h.high)}.`).join("")}

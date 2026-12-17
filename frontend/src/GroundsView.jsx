@@ -10,7 +10,9 @@ import AddGround from "./components/AddGround.jsx";
 const REFRESH_MS = 5 * 60 * 1000;
 const FALLBACK_REGIONS = [
   { id: "delhi", name: "Delhi" },
+  { id: "noida", name: "Noida" },
   { id: "greater-noida", name: "Greater Noida" },
+  { id: "gurgaon", name: "Gurgaon" },
 ];
 
 function initialRegion() {

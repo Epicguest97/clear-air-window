@@ -30,9 +30,12 @@ SITES = [
     ("Knowledge Park III", 28.4728, 77.4820, 1.20), ("Knowledge Park V", 28.5571, 77.4537, 1.15),
     ("Noida Sector 62", 28.6245, 77.3577, 1.10), ("Noida Sector 125", 28.5447, 77.3231, 1.05),
     ("Noida Sector 116", 28.5697, 77.3933, 1.10), ("Noida Sector 1", 28.5898, 77.3101, 1.15),
+    # Gurgaon
+    ("Vikas Sadan", 28.4501, 77.0263, 1.05), ("Gurgaon Sector 51", 28.4231, 77.0719, 1.00),
+    ("Teri Gram", 28.4271, 77.1462, 0.85), ("NISE Gwal Pahari", 28.4227, 77.1488, 0.85),
 ]
 # Make the "hard part" visible: one site is silent for hours, one is frozen.
-STALE = {"Rohini": 4.5, "Knowledge Park V": 3.0}
+STALE = {"Rohini": 4.5, "Knowledge Park V": 3.0, "Gurgaon Sector 51": 6.0}
 STUCK = {"Najafgarh"}
 OFFLINE = {"Mandir Marg"}  # no recent reading at all: North Campus has nothing near
 

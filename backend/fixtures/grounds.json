@@ -1,14 +1,138 @@
 [
-  {"id": "iitd", "name": "IIT Delhi cricket ground", "campus": "IIT Delhi", "region": "delhi", "lat": 28.5462, "lon": 77.1880},
-  {"id": "du-north", "name": "St. Stephen's ground, North Campus", "campus": "Delhi University", "region": "delhi", "lat": 28.6856, "lon": 77.2093},
-  {"id": "jnu", "name": "JNU sports complex ground", "campus": "JNU", "region": "delhi", "lat": 28.5418, "lon": 77.1655},
-  {"id": "jamia", "name": "Bhopal ground, Jamia", "campus": "Jamia Millia Islamia", "region": "delhi", "lat": 28.5620, "lon": 77.2815},
-  {"id": "dtu", "name": "DTU cricket ground", "campus": "DTU", "region": "delhi", "lat": 28.7499, "lon": 77.1170},
-
-  {"id": "gn-sharda", "name": "Sharda University ground", "campus": "Sharda University", "region": "greater-noida", "lat": 28.4734, "lon": 77.4830},
-  {"id": "gn-stadium", "name": "Shaheed Vijay Singh Pathik Sports Complex", "campus": "Greater Noida stadium", "region": "greater-noida", "lat": 28.4590, "lon": 77.5185},
-  {"id": "gn-gbu", "name": "Gautam Buddha University ground", "campus": "GBU", "region": "greater-noida", "lat": 28.4246, "lon": 77.5254},
-  {"id": "gn-galgotias", "name": "Galgotias University ground", "campus": "Galgotias University", "region": "greater-noida", "lat": 28.3670, "lon": 77.5410},
-  {"id": "gn-bennett", "name": "Bennett University ground", "campus": "Bennett University", "region": "greater-noida", "lat": 28.4500, "lon": 77.5840},
-  {"id": "gn-snu", "name": "Shiv Nadar University ground", "campus": "Shiv Nadar University", "region": "greater-noida", "lat": 28.5258, "lon": 77.5754}
+ {
+  "id": "iitd",
+  "name": "IIT Delhi cricket ground",
+  "campus": "IIT Delhi",
+  "region": "delhi",
+  "lat": 28.5462,
+  "lon": 77.188
+ },
+ {
+  "id": "du-north",
+  "name": "St. Stephen's ground, North Campus",
+  "campus": "Delhi University",
+  "region": "delhi",
+  "lat": 28.6856,
+  "lon": 77.2093
+ },
+ {
+  "id": "jnu",
+  "name": "JNU sports complex ground",
+  "campus": "JNU",
+  "region": "delhi",
+  "lat": 28.5418,
+  "lon": 77.1655
+ },
+ {
+  "id": "jamia",
+  "name": "Bhopal ground, Jamia",
+  "campus": "Jamia Millia Islamia",
+  "region": "delhi",
+  "lat": 28.562,
+  "lon": 77.2815
+ },
+ {
+  "id": "dtu",
+  "name": "DTU cricket ground",
+  "campus": "DTU",
+  "region": "delhi",
+  "lat": 28.7499,
+  "lon": 77.117
+ },
+ {
+  "id": "gn-sharda",
+  "name": "Sharda University ground",
+  "campus": "Sharda University",
+  "region": "greater-noida",
+  "lat": 28.4734,
+  "lon": 77.483
+ },
+ {
+  "id": "gn-stadium",
+  "name": "Shaheed Vijay Singh Pathik Sports Complex",
+  "campus": "Greater Noida stadium",
+  "region": "greater-noida",
+  "lat": 28.459,
+  "lon": 77.5185
+ },
+ {
+  "id": "gn-gbu",
+  "name": "Gautam Buddha University ground",
+  "campus": "GBU",
+  "region": "greater-noida",
+  "lat": 28.4246,
+  "lon": 77.5254
+ },
+ {
+  "id": "gn-galgotias",
+  "name": "Galgotias University ground",
+  "campus": "Galgotias University",
+  "region": "greater-noida",
+  "lat": 28.367,
+  "lon": 77.541
+ },
+ {
+  "id": "gn-bennett",
+  "name": "Bennett University ground",
+  "campus": "Bennett University",
+  "region": "greater-noida",
+  "lat": 28.45,
+  "lon": 77.584
+ },
+ {
+  "id": "gn-snu",
+  "name": "Shiv Nadar University ground",
+  "campus": "Shiv Nadar University",
+  "region": "greater-noida",
+  "lat": 28.5258,
+  "lon": 77.5754
+ },
+ {
+  "id": "nd-amity",
+  "name": "Amity University cricket ground",
+  "campus": "Amity University Noida",
+  "region": "noida",
+  "lat": 28.544,
+  "lon": 77.333
+ },
+ {
+  "id": "nd-jiit",
+  "name": "JIIT Sector 62 ground",
+  "campus": "JIIT Noida",
+  "region": "noida",
+  "lat": 28.63,
+  "lon": 77.372
+ },
+ {
+  "id": "nd-stadium",
+  "name": "Noida Stadium, Sector 21A",
+  "campus": "Noida Stadium",
+  "region": "noida",
+  "lat": 28.5797,
+  "lon": 77.3402
+ },
+ {
+  "id": "gg-taudevilal",
+  "name": "Tau Devi Lal Stadium",
+  "campus": "Gurugram",
+  "region": "gurgaon",
+  "lat": 28.447,
+  "lon": 77.0435
+ },
+ {
+  "id": "gg-mdi",
+  "name": "MDI Gurgaon ground",
+  "campus": "MDI Gurgaon",
+  "region": "gurgaon",
+  "lat": 28.4744,
+  "lon": 77.043
+ },
+ {
+  "id": "gg-ncu",
+  "name": "NorthCap University ground",
+  "campus": "The NorthCap University",
+  "region": "gurgaon",
+  "lat": 28.503,
+  "lon": 77.055
+ }
 ]
