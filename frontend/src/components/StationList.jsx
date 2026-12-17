@@ -1,6 +1,6 @@
 import { ageMinutes, fmtAge, freshness } from "../format.js";
 
-export default function StationList({ stations, outage, onToggleOutage, nowTick }) {
+export default function StationList({ regionName, stations, outage, onToggleOutage, nowTick }) {
   const rows = stations
     .map((s) => ({ ...s, age: ageMinutes(s.reported_at, nowTick) }))
     .sort((a, b) => (a.age ?? 1e9) - (b.age ?? 1e9));
@@ -11,7 +11,7 @@ export default function StationList({ stations, outage, onToggleOutage, nowTick 
       <header className="panel__head">
         <h2 id="stations-h">When each station last reported</h2>
         <p className="panel__sub">
-          {rows.length} stations in Delhi NCR{stale ? `, ${stale} silent or faulty` : ""}. Readings older than 12 hours, and sensors stuck on one number, are left out.
+          {rows.length} stations within 30 km of {regionName}{stale ? `, ${stale} silent or faulty` : ""}. Readings older than 12 hours, and sensors stuck on one number, are left out.
         </p>
       </header>
       <ul className="station-list">

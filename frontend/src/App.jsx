@@ -8,8 +8,18 @@ import StationList from "./components/StationList.jsx";
 import AddGround from "./components/AddGround.jsx";
 
 const REFRESH_MS = 5 * 60 * 1000;
+const FALLBACK_REGIONS = [
+  { id: "delhi", name: "Delhi" },
+  { id: "greater-noida", name: "Greater Noida" },
+];
+
+function initialRegion() {
+  const r = new URLSearchParams(window.location.search).get("region");
+  return FALLBACK_REGIONS.some((x) => x.id === r) ? r : "delhi";
+}
 
 export default function App() {
+  const [region, setRegion] = useState(initialRegion);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -23,7 +33,7 @@ export default function App() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const d = await getDashboard(outage);
+      const d = await getDashboard(region, outage);
       setData(d);
       setError(null);
       setFetchedAt(Date.now());
@@ -32,7 +42,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [outage]);
+  }, [region, outage]);
 
   useEffect(() => {
     load();
@@ -49,6 +59,22 @@ export default function App() {
     const highs = (data?.grounds || []).map((g) => g.estimate.high || 0);
     return Math.max(150, Math.ceil(Math.max(0, ...highs) / 50) * 50);
   }, [data]);
+
+  function switchRegion(id) {
+    if (id === region) return;
+    setRegion(id);
+    setSelected(null);
+    setOutage([]);
+    setAddMode(false);
+    setPending(null);
+    setData(null);
+    const url = new URL(window.location.href);
+    url.searchParams.set("region", id);
+    window.history.replaceState(null, "", url);
+  }
+
+  const regions = data?.regions || FALLBACK_REGIONS;
+  const regionName = (regions.find((r) => r.id === region) || {}).name || "";
 
   const toggleOutage = (id) => setOutage((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
 
@@ -76,8 +102,15 @@ export default function App() {
           <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><ellipse cx="16" cy="16" rx="13" ry="15" fill="#2F6B45" /><rect x="14" y="8" width="4" height="16" rx="1" fill="#E3E6E1" /></svg>
           <span>Clear Air Window</span>
         </div>
+        <nav className="regions" aria-label="Area">
+          {regions.map((r) => (
+            <button key={r.id} className="region-btn" aria-pressed={r.id === region} onClick={() => switchRegion(r.id)}>
+              {r.name}
+            </button>
+          ))}
+        </nav>
         <p className="top__status" aria-live="polite">
-          {loading && !data ? "Loading readings…" : data ? `Delhi NCR, newest reading ${fmtAge(newest)}` : ""}
+          {loading && !data ? "Loading readings…" : data ? `${regionName}, newest reading ${fmtAge(newest)}` : ""}
           {data && <button className="link-btn" onClick={load} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button>}
         </p>
       </header>
@@ -125,6 +158,7 @@ export default function App() {
             </div>
             <div className="col col--right">
               <MapView
+                region={data.region}
                 stations={data.stations}
                 grounds={data.grounds}
                 selected={selected}
@@ -137,7 +171,7 @@ export default function App() {
             </div>
           </main>
           <WindowGrid windows={data.windows} grounds={data.grounds} />
-          <StationList stations={data.stations} outage={outage} onToggleOutage={toggleOutage} nowTick={nowTick} />
+          <StationList regionName={regionName} stations={data.stations} outage={outage} onToggleOutage={toggleOutage} nowTick={nowTick} />
           <footer className="foot">
             <p>
               Readings from CPCB stations via OpenAQ and data.gov.in, collected every 15 minutes on AWS (EventBridge Scheduler, Lambda, DynamoDB).

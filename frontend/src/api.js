@@ -11,7 +11,10 @@ async function call(path, opts = {}) {
   return body;
 }
 
-export const getDashboard = (outage = []) =>
-  call(`/dashboard${outage.length ? `?outage=${encodeURIComponent(outage.join(","))}` : ""}`);
+export const getDashboard = (region, outage = []) => {
+  const q = new URLSearchParams({ region });
+  if (outage.length) q.set("outage", outage.join(","));
+  return call(`/dashboard?${q}`);
+};
 export const saveGround = (g) => call("/grounds", { method: "POST", body: JSON.stringify(g) });
 export const deleteGround = (id) => call(`/grounds/${encodeURIComponent(id)}`, { method: "DELETE" });

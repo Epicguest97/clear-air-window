@@ -156,3 +156,44 @@ def test_merge_sources_same_site_takes_fresher():
     merged = {s["id"]: s for s in merge_sources(oaq, cpcb)}
     assert set(merged) == {"oaq-1", "cpcb-other"}
     assert merged["oaq-1"]["value"] == 210 and merged["oaq-1"]["cross_check"]["value"] == 210
+
+
+def test_region_for():
+    from core.regions import region_for
+
+    assert region_for(28.5462, 77.1880) == "delhi"
+    assert region_for(28.4734, 77.4830) == "greater-noida"
+    assert region_for(28.3670, 77.5410) == "greater-noida"  # Galgotias, south edge
+    assert region_for(27.17, 78.04) is None  # Agra
+
+
+def test_dashboard_filters_by_region(tmp_path, monkeypatch):
+    import json as _json
+
+    import core.repo as repo_mod
+
+    store = tmp_path / "store.json"
+    monkeypatch.setenv("STORE", "file")
+    monkeypatch.setenv("STORE_PATH", str(store))
+    monkeypatch.setattr(repo_mod, "_repo", None)
+    from api.app import route
+
+    r = repo_mod.get_repo()
+    r.put_station({**st("kp3", 28.4728, 77.4820, 220, 0.3), "name": "Knowledge Park III"})
+    r.put_station({**st("ito", 28.6286, 77.2410, 250, 0.3), "name": "ITO"})
+    r.put_ground({"id": "sharda", "name": "Sharda", "lat": 28.4734, "lon": 77.4830, "region": "greater-noida"})
+    r.put_ground({"id": "iitd", "name": "IITD", "lat": 28.5462, "lon": 77.1880, "region": "delhi"})
+
+    body = _json.loads(route("GET", "/dashboard", {"region": "greater-noida"}, {}, now=NOW)["body"])
+    assert [g["id"] for g in body["grounds"]] == ["sharda"]
+    assert {s["id"] for s in body["stations"]} == {"kp3"}
+    assert body["grounds"][0]["estimate"]["confidence"] == "high"
+
+    bad = route("GET", "/dashboard", {"region": "mars"}, {}, now=NOW)
+    assert bad["statusCode"] == 400
+
+    added = route("POST", "/grounds", {}, {"body": _json.dumps({"name": "GBU", "lat": 28.4246, "lon": 77.5254})}, now=NOW)
+    assert _json.loads(added["body"])["region"] == "greater-noida"
+    far = route("POST", "/grounds", {}, {"body": _json.dumps({"name": "Agra", "lat": 27.17, "lon": 78.04})}, now=NOW)
+    assert far["statusCode"] == 400
+    monkeypatch.setattr(repo_mod, "_repo", None)

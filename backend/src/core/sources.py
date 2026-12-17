@@ -13,9 +13,10 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 from .estimate import haversine_km, is_valid_value, iso_utc
+from .regions import INGEST_BBOX
 
-# Delhi NCR bounding box: lon_min, lat_min, lon_max, lat_max
-NCR_BBOX = (76.84, 28.40, 77.45, 28.88)
+# Delhi NCR incl. Noida and Greater Noida: lon_min, lat_min, lon_max, lat_max
+NCR_BBOX = INGEST_BBOX
 OPENAQ_BASE = "https://api.openaq.org/v3"
 CPCB_URL = "https://api.data.gov.in/resource/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69"
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -117,7 +118,7 @@ class OpenAQ:
             page += 1
 
 
-def fetch_openaq(key, max_locations=80):
+def fetch_openaq(key, max_locations=120):
     client = OpenAQ(key)
     stations = []
     for loc in client.pm25_locations()[:max_locations]:

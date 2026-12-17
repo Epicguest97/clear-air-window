@@ -26,9 +26,13 @@ SITES = [
     ("Wazirpur", 28.6998, 77.1654, 1.20), ("Rohini", 28.7325, 77.1199, 1.15),
     ("Lodhi Road", 28.5918, 77.2273, 0.90), ("Mandir Marg", 28.6364, 77.2011, 0.95),
     ("Najafgarh", 28.5700, 76.9339, 0.95), ("Narela", 28.8227, 77.1020, 1.10),
+    # Noida / Greater Noida: far sparser than Delhi.
+    ("Knowledge Park III", 28.4728, 77.4820, 1.20), ("Knowledge Park V", 28.5571, 77.4537, 1.15),
+    ("Noida Sector 62", 28.6245, 77.3577, 1.10), ("Noida Sector 125", 28.5447, 77.3231, 1.05),
+    ("Noida Sector 116", 28.5697, 77.3933, 1.10), ("Noida Sector 1", 28.5898, 77.3101, 1.15),
 ]
 # Make the "hard part" visible: one site is silent for hours, one is frozen.
-STALE = {"Rohini": 4.5}
+STALE = {"Rohini": 4.5, "Knowledge Park V": 3.0}
 STUCK = {"Najafgarh"}
 OFFLINE = {"Mandir Marg"}  # no recent reading at all: North Campus has nothing near
 

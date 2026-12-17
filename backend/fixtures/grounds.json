@@ -1,7 +1,14 @@
 [
-  {"id": "iitd", "name": "IIT Delhi cricket ground", "campus": "IIT Delhi", "lat": 28.5462, "lon": 77.1880},
-  {"id": "du-north", "name": "St. Stephen's ground, North Campus", "campus": "Delhi University", "lat": 28.6856, "lon": 77.2093},
-  {"id": "jnu", "name": "JNU sports complex ground", "campus": "JNU", "lat": 28.5418, "lon": 77.1655},
-  {"id": "jamia", "name": "Bhopal ground, Jamia", "campus": "Jamia Millia Islamia", "lat": 28.5620, "lon": 77.2815},
-  {"id": "dtu", "name": "DTU cricket ground", "campus": "DTU", "lat": 28.7499, "lon": 77.1170}
+  {"id": "iitd", "name": "IIT Delhi cricket ground", "campus": "IIT Delhi", "region": "delhi", "lat": 28.5462, "lon": 77.1880},
+  {"id": "du-north", "name": "St. Stephen's ground, North Campus", "campus": "Delhi University", "region": "delhi", "lat": 28.6856, "lon": 77.2093},
+  {"id": "jnu", "name": "JNU sports complex ground", "campus": "JNU", "region": "delhi", "lat": 28.5418, "lon": 77.1655},
+  {"id": "jamia", "name": "Bhopal ground, Jamia", "campus": "Jamia Millia Islamia", "region": "delhi", "lat": 28.5620, "lon": 77.2815},
+  {"id": "dtu", "name": "DTU cricket ground", "campus": "DTU", "region": "delhi", "lat": 28.7499, "lon": 77.1170},
+
+  {"id": "gn-sharda", "name": "Sharda University ground", "campus": "Sharda University", "region": "greater-noida", "lat": 28.4734, "lon": 77.4830},
+  {"id": "gn-stadium", "name": "Shaheed Vijay Singh Pathik Sports Complex", "campus": "Greater Noida stadium", "region": "greater-noida", "lat": 28.4590, "lon": 77.5185},
+  {"id": "gn-gbu", "name": "Gautam Buddha University ground", "campus": "GBU", "region": "greater-noida", "lat": 28.4246, "lon": 77.5254},
+  {"id": "gn-galgotias", "name": "Galgotias University ground", "campus": "Galgotias University", "region": "greater-noida", "lat": 28.3670, "lon": 77.5410},
+  {"id": "gn-bennett", "name": "Bennett University ground", "campus": "Bennett University", "region": "greater-noida", "lat": 28.4500, "lon": 77.5840},
+  {"id": "gn-snu", "name": "Shiv Nadar University ground", "campus": "Shiv Nadar University", "region": "greater-noida", "lat": 28.5258, "lon": 77.5754}
 ]

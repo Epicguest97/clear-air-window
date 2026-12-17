@@ -1,10 +1,12 @@
 """API Lambda (Lambda Function URL).
 
 GET    /dashboard   everything the app needs in one call (stations, ground estimates,
-                    ranking, slot windows). Query: outage=<station_id>[,..] simulates
+                    ranking, slot windows) for one region (?region=delhi|greater-noida).
+                    Query: outage=<station_id>[,..] simulates
                     those stations going silent for `outage_hours` (default 5).
 GET    /compare     ground estimates + ranking only
 GET    /windows     ground x slot matrix + recommendation only
+GET    /regions     list regions
 GET    /grounds     list grounds
 POST   /grounds     {name, lat, lon, id?} create or rename a ground
 DELETE /grounds/<id>
@@ -17,11 +19,10 @@ from datetime import datetime, timedelta, timezone
 
 from core.estimate import band_for, estimate_ground, haversine_km, iso_utc, parse_ts, practice_advice, rank_options
 from core.profile import plan_windows
+from core.regions import DEFAULT_REGION, REGIONS, get_region, public, region_for
 from core.repo import get_repo
 
-MAX_GROUNDS = 25
-NCR_RADIUS_KM = 80
-NCR_CENTER = (28.6139, 77.2090)
+MAX_GROUNDS = 40
 
 
 def _resp(status, body):
@@ -42,10 +43,15 @@ def freshness(age_min):
     return "stale"
 
 
-def load_state(params, now):
+def ground_region(g):
+    return g.get("region") or region_for(g["lat"], g["lon"]) or DEFAULT_REGION
+
+
+def load_state(params, now, region):
     repo = get_repo()
-    stations = repo.list_stations()
-    grounds = sorted(repo.list_grounds(), key=lambda g: g.get("name", ""))
+    c = region["center"]
+    stations = [s for s in repo.list_stations() if s.get("lat") is not None and haversine_km(s["lat"], s["lon"], *c) <= region["station_radius_km"]]
+    grounds = sorted((g for g in repo.list_grounds() if ground_region(g) == region["id"]), key=lambda g: g.get("name", ""))
 
     outage = {s for s in (params.get("outage") or "").split(",") if s}
     outage_hours = float(params.get("outage_hours") or 5)
@@ -81,10 +87,15 @@ def station_view(st):
 
 
 def dashboard(params, now, parts=("compare", "windows")):
-    stations, grounds = load_state(params, now)
+    region = get_region(params.get("region"))
+    if region is None:
+        return None
+    stations, grounds = load_state(params, now, region)
     results, ranking = compare(stations, grounds, now)
     body = {
         "now": iso_utc(now),
+        "region": public(region),
+        "regions": [public(r) for r in REGIONS.values()],
         "data_mode": "sample" if any(s.get("source") == "sample" for s in stations) else "live",
         "stations": [station_view(s) for s in stations],
         "grounds": [{**g, "estimate": e} for g, e in results],
@@ -112,8 +123,10 @@ def upsert_ground(data):
         return _resp(400, {"error": "lat and lon are required numbers"})
     if not name:
         return _resp(400, {"error": "name is required"})
-    if haversine_km(lat, lon, *NCR_CENTER) > NCR_RADIUS_KM:
-        return _resp(400, {"error": "ground must be in Delhi NCR"})
+    region = region_for(lat, lon)
+    if region is None:
+        names = " or ".join(r["name"] for r in REGIONS.values())
+        return _resp(400, {"error": f"That spot is outside {names}. Pick a point closer to a campus."})
     repo = get_repo()
     gid = data.get("id")
     if gid and not re.fullmatch(r"[a-z0-9-]{1,40}", gid):
@@ -122,7 +135,7 @@ def upsert_ground(data):
         if len(repo.list_grounds()) >= MAX_GROUNDS:
             return _resp(400, {"error": f"at most {MAX_GROUNDS} grounds"})
         gid = "g-" + uuid.uuid4().hex[:8]
-    g = {"id": gid, "name": name, "lat": round(lat, 6), "lon": round(lon, 6)}
+    g = {"id": gid, "name": name, "lat": round(lat, 6), "lon": round(lon, 6), "region": region}
     if data.get("campus"):
         g["campus"] = str(data["campus"])[:60]
     repo.put_ground(g)
@@ -136,12 +149,14 @@ def route(method, path, params, event, now=None):
     path = "/" + path.strip("/")
     if method == "GET" and path in ("/", "/health"):
         return _resp(200, {"ok": True, "now": iso_utc(now)})
-    if method == "GET" and path == "/dashboard":
-        return _resp(200, dashboard(params, now))
-    if method == "GET" and path == "/compare":
-        return _resp(200, dashboard(params, now, parts=("compare",)))
-    if method == "GET" and path == "/windows":
-        return _resp(200, dashboard(params, now, parts=("windows",)))
+    views = {"/dashboard": ("compare", "windows"), "/compare": ("compare",), "/windows": ("windows",)}
+    if method == "GET" and path in views:
+        body = dashboard(params, now, parts=views[path])
+        if body is None:
+            return _resp(400, {"error": f"unknown region; use one of: {', '.join(REGIONS)}"})
+        return _resp(200, body)
+    if method == "GET" and path == "/regions":
+        return _resp(200, [public(r) for r in REGIONS.values()])
     if method == "GET" and path == "/grounds":
         return _resp(200, get_repo().list_grounds())
     if method == "POST" and path == "/grounds":

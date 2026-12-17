@@ -10,7 +10,7 @@ const FRESH_STYLE = {
   unknown: { color: "#5D6A6E", fillColor: "#ffffff", fillOpacity: 0.2, dashArray: "2 3" },
 };
 
-export default function MapView({ stations, grounds, selected, onSelect, addMode, onPick, pending, nowTick }) {
+export default function MapView({ region, stations, grounds, selected, onSelect, addMode, onPick, pending, nowTick }) {
   const el = useRef(null);
   const map = useRef(null);
   const layers = useRef(null);
@@ -18,7 +18,7 @@ export default function MapView({ stations, grounds, selected, onSelect, addMode
   cb.current = { onSelect, onPick, addMode };
 
   useEffect(() => {
-    map.current = L.map(el.current, { zoomControl: true, scrollWheelZoom: false }).setView([28.63, 77.19], 11);
+    map.current = L.map(el.current, { zoomControl: true, scrollWheelZoom: false }).setView(region.center, region.zoom);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 18,
@@ -30,6 +30,10 @@ export default function MapView({ stations, grounds, selected, onSelect, addMode
     });
     return () => map.current.remove();
   }, []);
+
+  useEffect(() => {
+    map.current.setView(region.center, region.zoom, { animate: false });
+  }, [region.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     el.current.classList.toggle("is-picking", addMode);
@@ -84,7 +88,14 @@ export default function MapView({ stations, grounds, selected, onSelect, addMode
 
   useEffect(() => {
     const g = grounds.find((x) => x.id === selected);
-    if (g) map.current.panTo([g.lat, g.lon], { animate: true });
+    if (!g) return;
+    const pts = [[g.lat, g.lon]];
+    for (const c of g.estimate.contributors) {
+      const st = stations.find((s) => s.id === c.station_id);
+      if (st && c.weight_share >= 0.03) pts.push([st.lat, st.lon]);
+    }
+    if (pts.length > 1) map.current.fitBounds(pts, { padding: [40, 40], maxZoom: 14 });
+    else map.current.panTo([g.lat, g.lon], { animate: true });
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
