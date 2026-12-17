@@ -24,6 +24,9 @@ Globals:
         STATIONS_TABLE: !Ref StationsTable
         READINGS_TABLE: !Ref ReadingsTable
         GROUNDS_TABLE: !Ref GroundsTable
+        VENUE_CELLS_TABLE: !Ref VenueCellsTable
+        VENUES_TABLE: !Ref VenuesTable
+        GAMES_TABLE: !Ref GamesTable
 
 Resources:
   StationsTable:
@@ -51,6 +54,31 @@ Resources:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
       KeySchema: [{AttributeName: id, KeyType: HASH}]
+
+  # OpenStreetMap venues cached per ~11 km cell
+  VenueCellsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: cell, AttributeType: S}]
+      KeySchema: [{AttributeName: cell, KeyType: HASH}]
+
+  # Venues people add themselves (with booking links)
+  VenuesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+
+  # Open games; expire a few hours after they end
+  GamesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires_at, Enabled: true}
 
   IngestFunction:
     Type: AWS::Serverless::Function
@@ -82,16 +110,20 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: api.app.handler
-      Timeout: 15
+      Timeout: 60   # first request in a new area waits on OpenStreetMap
+      MemorySize: 512
       Policies:
         - DynamoDBReadPolicy: {TableName: !Ref StationsTable}
         - DynamoDBCrudPolicy: {TableName: !Ref GroundsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref VenueCellsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref VenuesTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref GamesTable}
       FunctionUrlConfig:
         AuthType: NONE
         Cors:
           AllowOrigins: ["*"]
           AllowMethods: [GET, POST, DELETE]
-          AllowHeaders: [content-type]
+          AllowHeaders: [content-type, x-client-id]
           MaxAge: 300
 
   # Newer accounts also require lambda:InvokeFunction for public Function URLs.

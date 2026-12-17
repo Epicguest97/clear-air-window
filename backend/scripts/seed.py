@@ -48,6 +48,14 @@ def main():
 
     print(json.dumps(run(), indent=2))
 
+    # Warm the OpenStreetMap venue cache around each region so first visitors don't wait.
+    from core.regions import REGIONS
+    from core.venues import load_osm
+
+    for r in REGIONS.values():
+        venues, ok = load_osm(repo, *r["center"], 12)
+        print(f"venues near {r['name']}: {len(venues)}{'' if ok else ' (some cells failed; they will be fetched on first visit)'}")
+
 
 if __name__ == "__main__":
     main()

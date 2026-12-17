@@ -28,7 +28,7 @@ def _from_dynamo(obj):
         return int(obj) if obj == obj.to_integral_value() else float(obj)
     if isinstance(obj, dict):
         return {k: _from_dynamo(v) for k, v in obj.items()}
-    if isinstance(obj, list):
+    if isinstance(obj, (list, set)):
         return [_from_dynamo(v) for v in obj]
     return obj
 
@@ -41,6 +41,9 @@ class DynamoRepo:
         self.stations = ddb.Table(os.environ["STATIONS_TABLE"])
         self.readings = ddb.Table(os.environ["READINGS_TABLE"])
         self.grounds = ddb.Table(os.environ["GROUNDS_TABLE"])
+        self.venue_cells = ddb.Table(os.environ["VENUE_CELLS_TABLE"]) if os.environ.get("VENUE_CELLS_TABLE") else None
+        self.venues = ddb.Table(os.environ["VENUES_TABLE"]) if os.environ.get("VENUES_TABLE") else None
+        self.games = ddb.Table(os.environ["GAMES_TABLE"]) if os.environ.get("GAMES_TABLE") else None
 
     def _scan(self, table):
         items, kwargs = [], {}
@@ -88,6 +91,70 @@ class DynamoRepo:
         return [(i["ts"], float(i["value"])) for i in items]
 
 
+    # venues -------------------------------------------------------------
+    def get_venue_cell(self, key):
+        item = self.venue_cells.get_item(Key={"cell": key}).get("Item")
+        return _from_dynamo(item) if item else None
+
+    def put_venue_cell(self, item):
+        self.venue_cells.put_item(Item=_to_dynamo(item))
+
+    def list_community_venues(self):
+        return self._scan(self.venues)
+
+    def put_community_venue(self, v):
+        self.venues.put_item(Item=_to_dynamo(v))
+
+    # games --------------------------------------------------------------
+    def list_games(self):
+        return self._scan(self.games)
+
+    def put_game(self, g):
+        self.games.put_item(Item=_to_dynamo(g))
+
+    def get_game(self, gid):
+        item = self.games.get_item(Key={"id": gid}).get("Item")
+        return _from_dynamo(item) if item else None
+
+    def delete_game(self, gid):
+        self.games.delete_item(Key={"id": gid})
+
+    def join_game(self, gid, client_id):
+        """Atomically add client_id. Returns the updated game, or None if full/duplicate/missing."""
+        from botocore.exceptions import ClientError
+
+        try:
+            resp = self.games.update_item(
+                Key={"id": gid},
+                UpdateExpression="ADD joined :one, joiners :c",
+                ConditionExpression="attribute_exists(id) AND joined < players_needed AND NOT contains(joiners, :cid)",
+                ExpressionAttributeValues={":one": 1, ":c": {client_id}, ":cid": client_id},
+                ReturnValues="ALL_NEW",
+            )
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return None
+            raise
+        return _from_dynamo(resp["Attributes"])
+
+    def leave_game(self, gid, client_id):
+        from botocore.exceptions import ClientError
+
+        try:
+            resp = self.games.update_item(
+                Key={"id": gid},
+                UpdateExpression="ADD joined :minus DELETE joiners :c",
+                ConditionExpression="contains(joiners, :cid)",
+                ExpressionAttributeValues={":minus": -1, ":c": {client_id}, ":cid": client_id},
+                ReturnValues="ALL_NEW",
+            )
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return None
+            raise
+        return _from_dynamo(resp["Attributes"])
+
+
 class FileRepo:
     _lock = threading.Lock()
 
@@ -95,6 +162,9 @@ class FileRepo:
         self.path = path
         if not os.path.exists(path):
             self._save({"stations": {}, "grounds": {}, "readings": {}})
+
+    def _section(self, name):
+        return self._load().get(name, {})
 
     def _load(self):
         with open(self.path) as f:
@@ -140,6 +210,64 @@ class FileRepo:
 
     def get_readings(self, station_id, since_iso):
         return [(t, v) for t, v in self._load()["readings"].get(station_id, []) if t >= since_iso]
+
+    def get_venue_cell(self, key):
+        return self._section("venue_cells").get(key)
+
+    def put_venue_cell(self, item):
+        self._update(lambda d: d.setdefault("venue_cells", {}).__setitem__(item["cell"], item))
+
+    def list_community_venues(self):
+        return list(self._section("venues").values())
+
+    def put_community_venue(self, v):
+        self._update(lambda d: d.setdefault("venues", {}).__setitem__(v["id"], v))
+
+    def list_games(self):
+        now = time.time()
+        return [g for g in self._section("games").values() if g.get("expires_at", now + 1) > now]
+
+    def put_game(self, g):
+        self._update(lambda d: d.setdefault("games", {}).__setitem__(g["id"], g))
+
+    def get_game(self, gid):
+        return self._section("games").get(gid)
+
+    def _change_game(self, gid, fn):
+        result = {}
+
+        def apply(d):
+            g = d.setdefault("games", {}).get(gid)
+            if g is not None and fn(g):
+                result["game"] = dict(g)
+
+        self._update(apply)
+        return result.get("game")
+
+    def delete_game(self, gid):
+        self._update(lambda d: d.setdefault("games", {}).pop(gid, None))
+
+    def join_game(self, gid, client_id):
+        def fn(g):
+            joiners = g.setdefault("joiners", [])
+            if client_id in joiners or g.get("joined", 0) >= g["players_needed"]:
+                return False
+            joiners.append(client_id)
+            g["joined"] = g.get("joined", 0) + 1
+            return True
+
+        return self._change_game(gid, fn)
+
+    def leave_game(self, gid, client_id):
+        def fn(g):
+            joiners = g.setdefault("joiners", [])
+            if client_id not in joiners:
+                return False
+            joiners.remove(client_id)
+            g["joined"] = max(0, g.get("joined", 0) - 1)
+            return True
+
+        return self._change_game(gid, fn)
 
 
 _repo = None

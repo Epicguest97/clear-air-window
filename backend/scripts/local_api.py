@@ -19,7 +19,7 @@ class H(BaseHTTPRequestHandler):
     def _cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "content-type")
+        self.send_header("Access-Control-Allow-Headers", "content-type, x-client-id")
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -34,6 +34,7 @@ class H(BaseHTTPRequestHandler):
             "queryStringParameters": dict(parse_qsl(u.query)),
             "requestContext": {"http": {"method": self.command}},
             "body": self.rfile.read(n).decode() if n else None,
+            "headers": {k.lower(): v for k, v in self.headers.items()},
         }
         r = handler(event, None)
         self.send_response(r["statusCode"])
