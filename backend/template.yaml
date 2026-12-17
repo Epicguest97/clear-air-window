@@ -1,0 +1,117 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Clear Air Window - pick a smog-safe cricket practice ground and time (Delhi NCR)
+
+Parameters:
+  OpenAQKeyParam:
+    Type: String
+    Default: /clear-air/openaq-key
+    Description: SSM SecureString parameter holding the OpenAQ v3 API key
+  DataGovKeyParam:
+    Type: String
+    Default: /clear-air/datagov-key
+    Description: SSM SecureString parameter holding the data.gov.in API key
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [arm64]
+    CodeUri: src/
+    MemorySize: 256
+    Environment:
+      Variables:
+        STORE: dynamo
+        STATIONS_TABLE: !Ref StationsTable
+        READINGS_TABLE: !Ref ReadingsTable
+        GROUNDS_TABLE: !Ref GroundsTable
+
+Resources:
+  StationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+
+  ReadingsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: station_id, AttributeType: S}
+        - {AttributeName: ts, AttributeType: S}
+      KeySchema:
+        - {AttributeName: station_id, KeyType: HASH}
+        - {AttributeName: ts, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expires_at, Enabled: true}
+
+  GroundsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: ingest.app.handler
+      Timeout: 300
+      Environment:
+        Variables:
+          OPENAQ_API_KEY_PARAM: !Ref OpenAQKeyParam
+          DATAGOV_API_KEY_PARAM: !Ref DataGovKeyParam
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref StationsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref ReadingsTable}
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource:
+                - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${OpenAQKeyParam}
+                - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DataGovKeyParam}
+      Events:
+        Every15Min:
+          Type: ScheduleV2   # EventBridge Scheduler
+          Properties:
+            ScheduleExpression: rate(15 minutes)
+            Name: clear-air-ingest
+            RetryPolicy: {MaximumRetryAttempts: 0}
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: api.app.handler
+      Timeout: 15
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref StationsTable}
+        - DynamoDBCrudPolicy: {TableName: !Ref GroundsTable}
+      FunctionUrlConfig:
+        AuthType: NONE
+        Cors:
+          AllowOrigins: ["*"]
+          AllowMethods: [GET, POST, DELETE]
+          AllowHeaders: [content-type]
+          MaxAge: 300
+
+  # Newer accounts also require lambda:InvokeFunction for public Function URLs.
+  ApiFunctionUrlInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ApiFunction
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for the frontend (VITE_API_URL)
+    Value: !GetAtt ApiFunctionUrl.FunctionUrl
+  IngestFunctionName:
+    Value: !Ref IngestFunction
+  StationsTableName:
+    Value: !Ref StationsTable
+  ReadingsTableName:
+    Value: !Ref ReadingsTable
+  GroundsTableName:
+    Value: !Ref GroundsTable

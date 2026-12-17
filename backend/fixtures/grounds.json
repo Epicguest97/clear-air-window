@@ -1,0 +1,7 @@
+[
+  {"id": "iitd", "name": "IIT Delhi cricket ground", "campus": "IIT Delhi", "lat": 28.5462, "lon": 77.1880},
+  {"id": "du-north", "name": "St. Stephen's ground, North Campus", "campus": "Delhi University", "lat": 28.6856, "lon": 77.2093},
+  {"id": "jnu", "name": "JNU sports complex ground", "campus": "JNU", "lat": 28.5418, "lon": 77.1655},
+  {"id": "jamia", "name": "Bhopal ground, Jamia", "campus": "Jamia Millia Islamia", "lat": 28.5620, "lon": 77.2815},
+  {"id": "dtu", "name": "DTU cricket ground", "campus": "DTU", "lat": 28.7499, "lon": 77.1170}
+]
