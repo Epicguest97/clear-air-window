@@ -39,7 +39,12 @@ def get_secret(name):
         return None
     import boto3
 
-    return boto3.client("ssm").get_parameter(Name=param, WithDecryption=True)["Parameter"]["Value"]
+    ssm = boto3.client("ssm")
+    try:
+        return ssm.get_parameter(Name=param, WithDecryption=True)["Parameter"]["Value"]
+    except ssm.exceptions.ParameterNotFound:
+        print(f"{param} not set; skipping that source")
+        return None
 
 
 def in_bbox(lat, lon, bbox=NCR_BBOX):
