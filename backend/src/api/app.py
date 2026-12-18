@@ -24,6 +24,7 @@ from core.estimate import band_for, estimate_ground, haversine_km, iso_utc, pars
 from core.profile import plan_windows
 from core.regions import DEFAULT_REGION, REGIONS, get_region, public, region_for
 from core.repo import get_repo
+from core.sources import dedupe_sites
 
 from api import plan as planner
 
@@ -55,7 +56,7 @@ def ground_region(g):
 def load_state(params, now, region):
     repo = get_repo()
     c = region["center"]
-    stations = [s for s in repo.list_stations() if s.get("lat") is not None and haversine_km(s["lat"], s["lon"], *c) <= region["station_radius_km"]]
+    stations = [s for s in dedupe_sites(repo.list_stations()) if s.get("lat") is not None and haversine_km(s["lat"], s["lon"], *c) <= region["station_radius_km"]]
     grounds = sorted((g for g in repo.list_grounds() if ground_region(g) == region["id"]), key=lambda g: g.get("name", ""))
 
     outage = {s for s in (params.get("outage") or "").split(",") if s}

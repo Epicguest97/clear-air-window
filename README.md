@@ -1,6 +1,6 @@
 # Clear Air Window
 
-When and where to step out during winter smog in Delhi, Noida, Greater Noida and Gurgaon.
+When and where to step out during winter smog in Delhi, Noida, Greater Noida, Gurgaon and Faridabad.
 
 Tell it where you are, what you want to do (football on a turf, cricket, badminton, a run, or just groceries) and how many of you there are. It answers:
 
@@ -73,9 +73,9 @@ The app shows the breakdown for the chosen window ("Score 389: Air 389. Around 1
 
 **Weather and forecast:** hourly temperature, visibility, rain, sunrise and sunset, plus the **CAMS PM2.5 forecast**, all come from [Open-Meteo](https://open-meteo.com) (free, no key). The PM2.5 projection blends the CAMS forecast's hour-to-hour change (60%) with the area's usual daily cycle (40%), so a windy tomorrow shows up. If Open-Meteo is down, it falls back to a typical December day and says so.
 
-### Four regions, one deployment
+### Five regions, one deployment
 
-**Delhi**, **Noida**, **Greater Noida** and **Gurgaon**. Delhi has a dense network of CPCB/DPCC stations; **Greater Noida** has only a few (Knowledge Park III and V, plus Noida's sites to the north-west). So in Greater Noida a ground like Sharda University sits 120 m from a station and gets a tight band, while Galgotias, 13 km from the nearest station, gets a much wider one. One ingest collects stations for both regions. The app switches between them with a toggle (or `?region=greater-noida`), and a new ground is assigned to the nearest region automatically.
+**Delhi**, **Noida**, **Greater Noida**, **Gurgaon** and **Faridabad**. Delhi has a dense network of CPCB/DPCC stations; **Greater Noida** has only a few (Knowledge Park III and V, plus Noida's sites to the north-west). So in Greater Noida a ground like Sharda University sits 120 m from a station and gets a tight band, while Galgotias, 13 km from the nearest station, gets a much wider one. One ingest collects stations for every region. The app switches between them with a toggle (or `?region=greater-noida`), and a new ground is assigned to the nearest region automatically.
 
 ### Plan an outing (the main screen)
 
@@ -182,7 +182,7 @@ python3 scripts/seed.py --days 7
 
 - The projection assumes tomorrow's daily cycle looks like the recent ones. A western disturbance or a rain spell will break it. The widening bands are there to say so.
 - The CPCB feed's values are used as published. When OpenAQ and CPCB both cover a site, the fresher reading wins and the other is kept as a cross-check.
-- Ground locations in `backend/fixtures/grounds.json` (5 in Delhi, 3 in Noida, 6 in Greater Noida, 3 in Gurgaon) are approximate.
+- Ground locations in `backend/fixtures/grounds.json` (5 in Delhi, 3 in Noida, 6 in Greater Noida, 3 in Gurgaon, 2 in Faridabad) are approximate.
 - Areas are assigned to the nearest region centre, so Greater Noida West (Gaur City) counts as Noida.
 - The scoring weights are judgement calls, written down so they can be argued with. They are not fitted to outcomes. Captains can add their own.
 - The tuning constants (distance and staleness scales, error penalties) are reasonable defaults, not calibrated against reference monitors.

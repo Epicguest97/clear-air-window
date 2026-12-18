@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { API_URL, deleteGround, getDashboard, saveGround } from "./api.js";
 import { ageMinutes, bandFor, fmtAge } from "./format.js";
 import GroundList from "./components/GroundList.jsx";
-import MapView from "./components/MapView.jsx";
+import GroundsMap from "./components/GroundsMap.jsx";
+import { Footer } from "./plan/PlanView.jsx";
 import WindowGrid from "./components/WindowGrid.jsx";
 import StationList from "./components/StationList.jsx";
 import AddGround from "./components/AddGround.jsx";
@@ -13,6 +14,7 @@ const FALLBACK_REGIONS = [
   { id: "noida", name: "Noida" },
   { id: "greater-noida", name: "Greater Noida" },
   { id: "gurgaon", name: "Gurgaon" },
+  { id: "faridabad", name: "Faridabad" },
 ];
 
 function initialRegion() {
@@ -98,43 +100,47 @@ export default function GroundsView() {
     : null;
 
   return (
-    <div className="view">
-      <div className="subbar">
-        <nav className="regions" aria-label="Area">
-          {regions.map((r) => (
-            <button key={r.id} className="region-btn" aria-pressed={r.id === region} onClick={() => switchRegion(r.id)}>
-              {r.name}
-            </button>
-          ))}
-        </nav>
-        <p className="top__status" aria-live="polite">
-          {loading && !data ? "Loading readings…" : data ? `${regionName}, newest reading ${fmtAge(newest)}` : ""}
-          {data && <button className="link-btn" onClick={load} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button>}
-        </p>
-      </div>
+    <div className="split split--wide">
+      <div className="split__panel">
+        <section className="ask" aria-label="Area">
+          <div className="intro">
+            <h1>Compare your campus grounds.</h1>
+            <p>For a captain choosing where and when to run practice. Each ground's estimate is weighted by how close and how fresh its stations are, so a ground with only distant readings gets a wider range.</p>
+          </div>
+          <div className="seg seg--wrap" role="radiogroup" aria-label="Area">
+            {regions.map((r) => (
+              <button key={r.id} type="button" role="radio" className="seg__opt" aria-checked={r.id === region} onClick={() => switchRegion(r.id)}>
+                {r.name}
+              </button>
+            ))}
+          </div>
+          <p className="field__hint" aria-live="polite">
+            {loading && !data ? "Loading readings…" : data ? `Newest reading in ${regionName}: ${fmtAge(newest)}. ` : ""}
+            {data && <button className="text-btn" onClick={load} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button>}
+          </p>
+        </section>
 
-      {data?.data_mode === "sample" && (
-        <p className="banner">Sample data: these readings are synthetic, for trying the app offline. Deploy the ingest Lambda to see live CPCB/OpenAQ readings.</p>
-      )}
-      {outage.length > 0 && (
-        <p className="banner banner--sim">
-          Simulating {outage.length} station{outage.length > 1 ? "s" : ""} going silent for 5 hours.{" "}
-          <button className="link-btn" onClick={() => setOutage([])}>End simulation</button>
-        </p>
-      )}
+        {data?.data_mode === "sample" && (
+          <p className="notice">Sample data: these readings are synthetic, for trying the app offline.</p>
+        )}
+        {outage.length > 0 && (
+          <p className="notice notice--warn">
+            Simulating {outage.length} station{outage.length > 1 ? "s" : ""} going silent for 5 hours.{" "}
+            <button className="text-btn" onClick={() => setOutage([])}>End simulation</button>
+          </p>
+        )}
 
-      {error && (
-        <div className="error-box" role="alert">
-          <p>Couldn't load air-quality data{API_URL ? ` from ${API_URL}` : ""}: {error}</p>
-          <button className="btn" onClick={load}>Try again</button>
-        </div>
-      )}
+        {error && (
+          <div className="alert" role="alert">
+            <p>Couldn't load air-quality data{API_URL ? ` from ${API_URL}` : ""}: {error}</p>
+            <button className="btn btn--line" onClick={load}>Try again</button>
+          </div>
+        )}
 
-      {data && (
-        <>
-          <Hero rec={data.windows?.recommendation} grounds={data.grounds} />
-          <main className="layout">
-            <div className="col col--left">
+        {data && (
+          <>
+            <Hero rec={data.windows?.recommendation} grounds={data.grounds} />
+            {data.grounds.length > 0 && (
               <GroundList
                 grounds={data.grounds}
                 order={data.ranking?.order}
@@ -144,41 +150,36 @@ export default function GroundsView() {
                 verdict={data.ranking}
                 onDelete={onDeleteGround}
               />
-              <div className="add-row">
-                <AddGround
-                  active={addMode}
-                  pending={pending}
-                  onStart={() => { setAddMode(true); setPending(null); }}
-                  onCancel={() => { setAddMode(false); setPending(null); }}
-                  onSave={onSaveGround}
-                />
-              </div>
-            </div>
-            <div className="col col--right">
-              <MapView
-                region={data.region}
-                stations={data.stations}
-                grounds={data.grounds}
-                selected={selected}
-                onSelect={setSelected}
-                addMode={addMode}
-                onPick={setPending}
+            )}
+            <div className="add-row">
+              <AddGround
+                active={addMode}
                 pending={pending}
-                nowTick={nowTick}
+                onStart={() => { setAddMode(true); setPending(null); }}
+                onCancel={() => { setAddMode(false); setPending(null); }}
+                onSave={onSaveGround}
               />
             </div>
-          </main>
-          <WindowGrid windows={data.windows} grounds={data.grounds} />
-          <StationList regionName={regionName} stations={data.stations} outage={outage} onToggleOutage={toggleOutage} nowTick={nowTick} />
-          <footer className="foot">
-            <p>
-              Readings from CPCB stations via OpenAQ and data.gov.in, collected every 15 minutes on AWS (EventBridge Scheduler, Lambda, DynamoDB).
-              Estimates weight each station by distance and by how recently it reported. Projections follow each area's usual daily smog cycle; they are not a weather forecast.
-              {fetchedAt && ` Loaded ${fmtAge(ageMinutes(new Date(fetchedAt).toISOString(), nowTick))}.`}
-            </p>
-          </footer>
-        </>
-      )}
+            {data.grounds.length > 0 && <WindowGrid windows={data.windows} grounds={data.grounds} />}
+            <StationList regionName={regionName} stations={data.stations} outage={outage} onToggleOutage={toggleOutage} nowTick={nowTick} />
+            <Footer />
+          </>
+        )}
+      </div>
+      <div className="split__map">
+        {data ? (
+          <GroundsMap
+            region={data.region}
+            stations={data.stations}
+            grounds={data.grounds}
+            selected={selected}
+            onSelect={setSelected}
+            addMode={addMode}
+            onPick={setPending}
+            pending={pending}
+          />
+        ) : <div className="airmap airmap--blank" />}
+      </div>
     </div>
   );
 }
@@ -186,36 +187,33 @@ export default function GroundsView() {
 function Hero({ rec, grounds }) {
   if (!grounds.length) {
     return (
-      <section className="hero">
-        <h1>Add your first ground to compare.</h1>
-        <p className="hero__why">Use "Add a ground" below, then click the map where it is.</p>
+      <section className="answer answer--empty">
+        <h2 className="answer__lead">Add your first ground to compare.</h2>
+        <p className="answer__advice">Use "Add a ground" below, then tap the map where it is.</p>
       </section>
     );
   }
   if (!rec) {
     return (
-      <section className="hero">
-        <h1>No reliable readings near your grounds right now.</h1>
-        <p className="hero__why">No station within 25 km has reported in the last 12 hours. Check again later.</p>
+      <section className="answer answer--empty">
+        <h2 className="answer__lead">No reliable readings near your grounds right now.</h2>
+        <p className="answer__advice">No station within 25 km has reported in the last 12 hours. Check again later.</p>
       </section>
     );
   }
   const [groundName, when] = rec.label.split(/, (?=today|tomorrow)/);
   const band = bandFor(rec.value);
   return (
-    <section className={`hero hero--${band.key}`}>
-      <h1>
-        <span className="hero__ground">{groundName}</span>
-        <span className="hero__when">{when}</span>
-      </h1>
-      <div className="hero__facts">
-        <p className="hero__num">
-          <b>{Math.round(rec.low)}–{Math.round(rec.high)}</b>
-          <span>µg/m³ PM2.5 likely, {band.label.toLowerCase()}</span>
-        </p>
-        <p className="hero__advice">{rec.advice}</p>
-        <p className="hero__why">{rec.reason} {closeNote(rec)}</p>
-      </div>
+    <section className="answer" aria-labelledby="g-answer-h">
+      <h2 id="g-answer-h" className="answer__lead">Best place and time for practice</h2>
+      <p className="answer__ground">{groundName}</p>
+      <p className="answer__time"><span className="score score--md">{when}</span></p>
+      <p className="answer__air">
+        <i className={`swatch fill--${band.key}`} />
+        <span><b>{Math.round(rec.low)}–{Math.round(rec.high)}</b> µg/m³ PM2.5 likely, {band.label.toLowerCase()}</span>
+      </p>
+      <p className="answer__advice">{rec.advice}</p>
+      <p className="field__hint">{rec.reason} {closeNote(rec)}</p>
     </section>
   );
 }

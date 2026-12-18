@@ -1,14 +1,17 @@
 import { useState } from "react";
 import PlanView from "./plan/PlanView.jsx";
+import GroupView from "./group/GroupView.jsx";
 import GroundsView from "./GroundsView.jsx";
 
 const TABS = [
-  { id: "plan", label: "Plan an outing" },
+  { id: "plan", label: "Just me" },
+  { id: "group", label: "With a group" },
   { id: "grounds", label: "Campus grounds" },
 ];
 
 function initialTab() {
   const t = new URLSearchParams(window.location.search).get("view");
+  if (window.location.hash.startsWith("#g=")) return "group";
   return TABS.some((x) => x.id === t) ? t : "plan";
 }
 
@@ -24,18 +27,28 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="top">
-        <div className="brand">
-          <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><ellipse cx="16" cy="16" rx="13" ry="15" fill="#2F6B45" /><rect x="14" y="8" width="4" height="16" rx="1" fill="#E3E6E1" /></svg>
+      <header className="bar">
+        <a className="brand" href="?view=plan" onClick={(e) => { e.preventDefault(); go("plan"); }}>
+          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+            <rect x="1" y="1" width="30" height="30" rx="7" fill="#17212B" />
+            <rect x="6" y="6" width="9" height="9" rx="1.5" fill="#2E5BDB" />
+            <rect x="17" y="6" width="9" height="9" rx="1.5" fill="#B9A98A" opacity=".8" />
+            <rect x="6" y="17" width="9" height="9" rx="1.5" fill="#B9A98A" opacity=".55" />
+            <rect x="17" y="17" width="9" height="9" rx="1.5" fill="#B9A98A" opacity=".8" />
+          </svg>
           <span>Clear Air Window</span>
-        </div>
-        <nav className="tabs" aria-label="Sections">
+        </a>
+        <nav className="bar__nav" aria-label="Views">
           {TABS.map((t) => (
-            <button key={t.id} className="tab" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>{t.label}</button>
+            <button key={t.id} className="bar__tab" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>{t.label}</button>
           ))}
         </nav>
       </header>
-      {tab === "plan" ? <PlanView /> : <GroundsView />}
+      <main className="app__main">
+        {tab === "plan" && <PlanView onGroup={() => go("group")} />}
+        {tab === "group" && <GroupView />}
+        {tab === "grounds" && <GroundsView />}
+      </main>
     </div>
   );
 }

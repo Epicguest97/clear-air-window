@@ -134,5 +134,21 @@
   "region": "gurgaon",
   "lat": 28.503,
   "lon": 77.055
+ },
+ {
+  "id": "fbd-manav-rachna",
+  "name": "Manav Rachna sports ground",
+  "campus": "Manav Rachna University",
+  "region": "faridabad",
+  "lat": 28.4505,
+  "lon": 77.2845
+ },
+ {
+  "id": "fbd-jcbose",
+  "name": "J.C. Bose University ground",
+  "campus": "J.C. Bose University (YMCA)",
+  "region": "faridabad",
+  "lat": 28.369,
+  "lon": 77.316
  }
 ]

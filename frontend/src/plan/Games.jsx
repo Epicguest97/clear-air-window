@@ -73,7 +73,7 @@ export default function Games({ games, activity, hostDraft, setHostDraft, defaul
                 <p className="game__title">{g.venue_name}</p>
                 <p className="game__meta">
                   Hosted by {g.host_name}, {fmtKm(g.distance_km)} from you
-                  {vd && <span className={`verdict-chip verdict-chip--${vd.cls}`}>{vd.label}<small> up to {Math.round(g.air.high)}</small></span>}
+                  {vd && <span className={`tag tag--${vd.cls}`}>{vd.label}<small> up to {Math.round(g.air.high)}</small></span>}
                 </p>
                 {g.note && <p className="game__note">{g.note}</p>}
                 <p className="game__links">

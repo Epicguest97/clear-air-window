@@ -30,6 +30,10 @@ export const PLACES = [
   { name: "Gurgaon Sector 29 / MG Road", lat: 28.469, lon: 77.065 },
   { name: "Gurgaon Sohna Road", lat: 28.42, lon: 77.04 },
   { name: "Gurgaon Golf Course Road", lat: 28.45, lon: 77.1 },
+  { name: "Faridabad NIT", lat: 28.392, lon: 77.299 },
+  { name: "Faridabad Sector 15–16", lat: 28.403, lon: 77.322 },
+  { name: "Greater Faridabad (Neharpar)", lat: 28.396, lon: 77.367 },
+  { name: "Ballabgarh", lat: 28.341, lon: 77.325 },
 ];
 
 export function loadPrefs() {

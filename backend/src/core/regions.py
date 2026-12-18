@@ -28,6 +28,13 @@ REGIONS = {
         "zoom": 12,
         "station_radius_km": 30,
     },
+    "faridabad": {
+        "id": "faridabad",
+        "name": "Faridabad",
+        "center": (28.4089, 77.3178),
+        "zoom": 12,
+        "station_radius_km": 30,
+    },
     "greater-noida": {
         "id": "greater-noida",
         "name": "Greater Noida",
@@ -39,7 +46,7 @@ REGIONS = {
 DEFAULT_REGION = "delhi"
 
 # Union of all regions, for ingestion: lon_min, lat_min, lon_max, lat_max.
-INGEST_BBOX = (76.84, 28.30, 77.70, 28.88)
+INGEST_BBOX = (76.84, 28.28, 77.70, 28.88)
 MAX_GROUND_DISTANCE_KM = 25  # a ground must be this close to some region's centre
 
 

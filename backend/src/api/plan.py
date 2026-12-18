@@ -19,6 +19,7 @@ from core.activities import ACTIVITIES, LIMITS, get_activity, group_advice, verd
 from core.estimate import band_for, estimate_ground, haversine_km, iso_utc, parse_ts
 from core.outlook import best_windows, point_outlook, window_now
 from core.scoring import TIMES_OF_DAY
+from core.sources import dedupe_sites
 from core.weather import get_weather
 from core.regions import REGIONS, region_for
 from core.repo import get_repo
@@ -91,7 +92,7 @@ def _clean_url(u):
 
 def nearby_stations(lat, lon):
     out = []
-    for s in get_repo().list_stations():
+    for s in dedupe_sites(get_repo().list_stations()):
         if s.get("lat") is not None and haversine_km(lat, lon, s["lat"], s["lon"]) <= STATION_RADIUS_KM:
             out.append(s)
     return out

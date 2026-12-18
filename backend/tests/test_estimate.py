@@ -164,6 +164,8 @@ def test_region_for():
     assert region_for(28.5462, 77.1880) == "delhi"
     assert region_for(28.4734, 77.4830) == "greater-noida"
     assert region_for(28.3670, 77.5410) == "greater-noida"  # Galgotias, south edge
+    assert region_for(28.3920, 77.3000) == "faridabad"  # NIT Faridabad
+    assert region_for(28.3410, 77.3250) == "faridabad"  # Ballabgarh
     assert region_for(27.17, 78.04) is None  # Agra
 
 
@@ -197,3 +199,18 @@ def test_dashboard_filters_by_region(tmp_path, monkeypatch):
     far = route("POST", "/grounds", {}, {"body": _json.dumps({"name": "Agra", "lat": 27.17, "lon": 78.04})}, now=NOW)
     assert far["statusCode"] == 400
     monkeypatch.setattr(repo_mod, "_repo", None)
+
+
+def test_dedupe_sites_keeps_freshest_and_borrows_profile():
+    from core.sources import dedupe_sites
+
+    stations = [
+        {"id": "oaq-1", "name": "New Industrial Town", "lat": 28.3925, "lon": 77.2905, "value": 105, "reported_at": "2026-12-18T14:00:00+00:00", "profile": {"14": 0.8}},
+        {"id": "cpcb-nit", "name": "New Industrial Town, Faridabad - HSPCB", "lat": 28.3927, "lon": 77.2907, "value": 103, "reported_at": "2026-12-18T15:00:00+00:00"},
+        {"id": "oaq-2", "name": "Sector 30", "lat": 28.4400, "lon": 77.3300, "value": 86, "reported_at": "2026-12-18T15:00:00+00:00"},
+    ]
+    out = {s["id"]: s for s in dedupe_sites(stations)}
+    assert set(out) == {"cpcb-nit", "oaq-2"}
+    assert out["cpcb-nit"]["value"] == 103
+    assert out["cpcb-nit"]["cross_check"]["value"] == 105
+    assert out["cpcb-nit"]["profile"] == {"14": 0.8}

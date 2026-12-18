@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { API_URL, getGames, getPlan, getVenues } from "../api.js";
 import { CONFIDENCE_LABEL, bandFor, fmtAge, fmtKm } from "../format.js";
-import { loadPrefs, savePrefs } from "../prefs.js";
-import Setup from "./Setup.jsx";
-import HourStrip from "./HourStrip.jsx";
+import { ACTIVITIES, WHEN, loadPrefs, savePrefs } from "../prefs.js";
+import PlaceSearch from "../PlaceSearch.jsx";
+import AirMap, { HazeLegend, esc } from "../map/AirMap.jsx";
+import useStations from "../map/useStations.js";
+import { ActivityIcon, ActivityPicker, PeopleStepper, WhenPicker } from "./Controls.jsx";
+import SkyBand from "./SkyBand.jsx";
 import VenueList from "./VenueList.jsx";
-import PlanMap from "./PlanMap.jsx";
 import Games from "./Games.jsx";
 import AddVenue from "./AddVenue.jsx";
 import { LIMITS, VERDICT } from "./links.js";
 
-export default function PlanView() {
+export default function PlanView({ onGroup }) {
   const [prefs, setPrefs] = useState(loadPrefs);
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState(null);
@@ -21,8 +23,11 @@ export default function PlanView() {
   const [addingVenue, setAddingVenue] = useState(false);
   const [venuePoint, setVenuePoint] = useState(null);
   const [hostDraft, setHostDraft] = useState(null);
-  const [venues, setVenues] = useState(null); // {venues, complete} | null while loading
+  const [venues, setVenues] = useState(null);
   const [venuesError, setVenuesError] = useState(null);
+  const [editing, setEditing] = useState(() => !loadPrefs().home);
+  const [hovered, setHovered] = useState(null);
+  const stations = useStations();
 
   const update = (patch) => {
     const next = { ...prefs, ...patch };
@@ -39,13 +44,14 @@ export default function PlanView() {
       setError(null);
     } catch (e) {
       setError(e.message);
+      setPlan(null);
     } finally {
       setLoading(false);
     }
   }, [prefs.home?.lat, prefs.home?.lon, prefs.activity, prefs.people, (prefs.when || []).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const t = setTimeout(load, 250); // let the stepper settle
+    const t = setTimeout(load, 250);
     return () => clearTimeout(t);
   }, [load]);
 
@@ -60,150 +66,244 @@ export default function PlanView() {
     }
   }, [prefs.home?.lat, prefs.home?.lon, prefs.activity]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    loadVenues();
-  }, [loadVenues]);
+  useEffect(() => { loadVenues(); }, [loadVenues]);
 
   const venueList = venues?.venues || [];
+  const shownVenues = showUnnamed ? venueList : venueList.filter((v) => v.named || v.source === "community");
 
   async function refreshGames() {
     const games = await getGames({ ...prefs.home, activity: prefs.activity });
     setPlan((p) => ({ ...p, games }));
   }
 
+  function setHome(pt) {
+    update({ home: pt });
+    setSelected(null);
+    setEditing(false);
+  }
+
   function onPick(pt) {
-    if (pickMode === "home") update({ home: { ...pt, label: "A spot on the map" } });
+    if (pickMode === "home") setHome({ ...pt, label: "A spot on the map" });
     if (pickMode === "venue") setVenuePoint(pt);
     if (pickMode === "game") setHostDraft((d) => ({ ...(d || {}), ...pt }));
     setPickMode(null);
   }
 
+  const markers = useMemo(() => {
+    const out = [];
+    for (const v of shownVenues) {
+      const isSel = v.id === selected;
+      const isHover = v.id === hovered;
+      const vd = v.air?.indoor === true ? "indoor" : v.air?.verdict || "unknown";
+      out.push({
+        key: `v-${v.id}`, lat: v.lat, lon: v.lon, z: isSel ? 40 : isHover ? 35 : 10, title: v.name, onClick: () => setSelected(isSel ? null : v.id),
+        html: `<span class="pin-v pin-v--${vd} ${isSel ? "is-sel" : ""} ${isHover ? "is-hover" : ""}"><i></i><b>${esc(v.name)}</b></span>`,
+      });
+    }
+    for (const g of plan?.games || []) {
+      out.push({ key: `g-${g.id}`, lat: g.lat, lon: g.lon, z: 30, title: `${g.venue_name}: ${g.spots_left} spots left`, html: `<span class="pin-g">${g.spots_left}</span>` });
+    }
+    if (prefs.home) out.push({ key: "home", lat: prefs.home.lat, lon: prefs.home.lon, z: 50, html: `<span class="pin-you">You</span>` });
+    if (venuePoint && (pickMode === "venue" || addingVenue)) out.push({ key: "pending", lat: venuePoint.lat, lon: venuePoint.lon, z: 60, html: `<span class="pin-pending"></span>` });
+    return out;
+  }, [shownVenues, plan?.games, prefs.home, selected, hovered, venuePoint, pickMode, addingVenue]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const selVenue = venueList.find((v) => v.id === selected);
+  const fit = prefs.home ? (selVenue ? [[prefs.home.lat, prefs.home.lon], [selVenue.lat, selVenue.lon]] : [[prefs.home.lat, prefs.home.lon]]) : null;
+  const links = selVenue && prefs.home ? [{ from: [prefs.home.lat, prefs.home.lon], to: [selVenue.lat, selVenue.lon], dashed: true, width: 2.5 }] : [];
+
   const best = plan?.best_windows?.[0];
   const area = plan?.location?.region_name || "";
+  const pickHint = pickMode === "home" ? "Tap where you're starting from" : pickMode === "venue" ? "Tap where the place is" : pickMode === "game" ? "Tap where the game is" : null;
 
   return (
-    <div className="view">
-      <Setup prefs={prefs} onChange={update} pickMode={pickMode} setPickMode={setPickMode} />
-
-      {!prefs.home && (
-        <section className="hero hero--intro">
-          <h1>When and where to step out in the smog.</h1>
-          <p className="hero__why">
-            Tell it where you are and what you're planning. It checks the nearest air-quality stations, says how far to trust them,
-            and finds the cleanest hour, places to play, and people to play with. Covers Delhi, Noida and Greater Noida.
-          </p>
-          <div className="intro-map"><PlanMap home={null} venues={[]} games={[]} pickMode="home" onPick={(pt) => update({ home: { ...pt, label: "A spot on the map" } })} /></div>
-        </section>
-      )}
-
-      {error && (
-        <div className="error-box" role="alert">
-          <p>{error}</p>
-          {!API_URL ? null : <button className="btn" onClick={load}>Try again</button>}
-        </div>
-      )}
-
-      {prefs.home && !plan && loading && <p className="loading">Checking the air near you…</p>}
-
-      {plan && prefs.home && (
-        <>
-          <Answer plan={plan} best={best} loading={loading} />
-          <section className="panel outlook" aria-labelledby="outlook-h">
-            <header className="panel__head">
-              <h2 id="outlook-h">Next 24 hours near you</h2>
-              <p className="panel__sub">
-                PM2.5 in µg/m³. The blur is uncertainty: it grows with distance to the nearest station, how old its reading is, and how far ahead the hour is.
-                {" "}{CONFIDENCE_LABEL[plan.here.confidence]}: {plan.here.confidence_reason}
-              </p>
-            </header>
-            <HourStrip hourly={plan.hourly} best={best} limits={LIMITS[plan.activity.intensity]} />
-            <p className="also">
-              {plan.projection_shape === "forecast"
-                ? "Later hours follow the CAMS PM2.5 forecast (via Open-Meteo), blended with this area's usual daily cycle."
-                : plan.projection_shape === "learned"
-                ? "Later hours follow this area's usual daily smog cycle, learned from the last two weeks."
-                : "Later hours follow a typical Delhi winter daily cycle (not enough local history yet)."}
-              {plan.weather_source === "typical" && " Weather forecast unavailable, so fog, cold and daylight use a typical December day."}
-            </p>
-            {plan.best_windows.length > 1 && (
-              <p className="also">
-                {plan.best_windows[1].verdict === "avoid" ? "Next best:" : "Other good windows:"}{" "}
-                {plan.best_windows.slice(1).map((w, i) => (
-                  <span key={w.start}>{i > 0 && ", "}{w.day.toLowerCase()} {w.label} (score {Math.round(w.score)}{w.penalties.length ? `; ${w.penalties.join(", ")}` : ""})</span>
-                ))}
-              </p>
-            )}
-            <HowWePick plan={plan} best={best} />
+    <div className="split">
+      <div className="split__panel">
+        {prefs.home && !editing ? (
+          <section className="summary" aria-label="Your plan">
+            <ActivityIcon k={prefs.activity} />
+            <div className="summary__text">
+              <p className="summary__where">{prefs.home.label || "A spot on the map"}</p>
+              <p className="summary__what">{describePlan(prefs)}</p>
+            </div>
+            <button type="button" className="btn btn--line btn--sm" onClick={() => setEditing(true)}>Change</button>
           </section>
+        ) : (
+          <section className="ask" aria-label="Your plan">
+            {!prefs.home && (
+              <div className="intro">
+                <h1>Find the cleanest hour to play.</h1>
+                <p>
+                  Winter smog in Delhi NCR thickens overnight and thins in the afternoon. Tell us where you're starting from and what you're playing.
+                  We'll find the best time, places nearby and people to play with.
+                </p>
+              </div>
+            )}
+            <div className="field">
+              <label className="field__q" htmlFor="home-search">Where are you starting from?</label>
+              <PlaceSearch
+                inputId="home-search"
+                value={prefs.home}
+                onChange={setHome}
+                onPickOnMap={() => setPickMode(pickMode === "home" ? null : "home")}
+                picking={pickMode === "home"}
+              />
+            </div>
+            <ActivityPicker value={prefs.activity} onChange={(activity) => update({ activity })} />
+            {prefs.activity !== "errands" && <PeopleStepper value={prefs.people} onChange={(people) => update({ people })} />}
+            <WhenPicker value={prefs.when || []} onChange={(when) => update({ when })} />
+            {prefs.home && <button type="button" className="btn ask__done" onClick={() => setEditing(false)}>Show my plan</button>}
+          </section>
+        )}
 
-          <div className="layout">
-            <div className="col col--left">
-              {addingVenue && (
-                <AddVenue
-                  activity={prefs.activity}
-                  point={venuePoint}
-                  onNeedPoint={() => setPickMode("venue")}
-                  onCancel={() => { setAddingVenue(false); setVenuePoint(null); setPickMode(null); }}
-                  onDone={async () => { setAddingVenue(false); setVenuePoint(null); await loadVenues(); }}
-                />
-              )}
-              <VenueList
-                loading={!venues && !venuesError}
-                error={venuesError}
-                onRetry={loadVenues}
-                incomplete={venues?.complete === false}
-                venues={venueList}
-                activity={plan.activity}
-                areaName={area}
-                selected={selected}
-                onSelect={setSelected}
-                showUnnamed={showUnnamed}
-                setShowUnnamed={setShowUnnamed}
-                onAddVenue={() => { setAddingVenue(true); setPickMode("venue"); }}
-                onHostHere={(v) => {
-                  setHostDraft({ venue_name: v.name, venue_id: v.id, lat: v.lat, lon: v.lon, booking_url: v.booking_url || "" });
-                  document.getElementById("games-h")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }}
-              />
-            </div>
-            <div className="col col--right">
-              <PlanMap
-                home={prefs.home}
-                venues={showUnnamed ? venueList : venueList.filter((v) => v.named || v.source === "community")}
-                games={plan.games}
-                selected={selected}
-                onSelect={setSelected}
-                pickMode={pickMode}
-                onPick={onPick}
-                pendingPoint={pickMode === "venue" || addingVenue ? venuePoint : null}
-              />
-            </div>
+        {!prefs.home && <NcrNow stations={stations} />}
+
+        {prefs.home && prefs.activity !== "errands" && prefs.people >= 3 && !editing && (
+          <button type="button" className="group-nudge" onClick={onGroup}>
+            <span>Coming from different places?</span> Find a spot that's fair for all {prefs.people} of you.
+          </button>
+        )}
+
+        {error && (
+          <div className="alert" role="alert">
+            <p>{error}</p>
+            {API_URL && <button className="btn btn--line" onClick={load}>Try again</button>}
           </div>
+        )}
 
-          {plan.activity.key !== "errands" && (
-            <Games
-              games={plan.games}
+        {prefs.home && !plan && loading && <p className="loading">Checking the air near you…</p>}
+
+        {plan && prefs.home && (
+          <>
+            <Answer plan={plan} best={best} loading={loading} />
+
+            {addingVenue && (
+              <AddVenue
+                activity={prefs.activity}
+                point={venuePoint}
+                onNeedPoint={() => setPickMode("venue")}
+                onCancel={() => { setAddingVenue(false); setVenuePoint(null); setPickMode(null); }}
+                onDone={async () => { setAddingVenue(false); setVenuePoint(null); await loadVenues(); }}
+              />
+            )}
+            <VenueList
+              loading={!venues && !venuesError}
+              error={venuesError}
+              onRetry={loadVenues}
+              incomplete={venues?.complete === false}
+              venues={venueList}
               activity={plan.activity}
-              hostDraft={hostDraft}
-              setHostDraft={setHostDraft}
-              defaultStart={best?.start}
-              defaultNeeded={plan.group?.short_by || 2}
-              point={prefs.home}
-              onNeedPoint={() => setPickMode("game")}
-              onChanged={refreshGames}
+              areaName={area}
+              selected={selected}
+              onSelect={setSelected}
+              hovered={hovered}
+              onHover={setHovered}
+              showUnnamed={showUnnamed}
+              setShowUnnamed={setShowUnnamed}
+              onAddVenue={() => { setAddingVenue(true); setPickMode("venue"); }}
+              onHostHere={(v) => {
+                setHostDraft({ venue_name: v.name, venue_id: v.id, lat: v.lat, lon: v.lon, booking_url: v.booking_url || "" });
+                document.getElementById("games-h")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
             />
-          )}
 
-          <footer className="foot">
-            <p>
-              Air data: CPCB stations via OpenAQ and data.gov.in, collected every 15 minutes. Venues: OpenStreetMap contributors plus places added by players.
-              Projections follow each area's usual daily smog cycle and are not a weather forecast. Health guidance is general, not medical advice.
-              Your location stays in this browser; requests use it rounded to about 100 m.
-            </p>
-          </footer>
-        </>
-      )}
+            {plan.activity.key !== "errands" && (
+              <Games
+                games={plan.games}
+                activity={plan.activity}
+                hostDraft={hostDraft}
+                setHostDraft={setHostDraft}
+                defaultStart={best?.start}
+                defaultNeeded={plan.group?.short_by || 2}
+                point={prefs.home}
+                onNeedPoint={() => setPickMode("game")}
+                onChanged={refreshGames}
+              />
+            )}
+            <Footer />
+          </>
+        )}
+      </div>
+
+      <div className="split__map">
+        <AirMap
+          haze={stations}
+          markers={markers}
+          links={links}
+          fit={fit}
+          fitKey={`${prefs.home?.lat},${prefs.home?.lon}|${selected || ""}`}
+          focus={prefs.home}
+          pickHint={pickHint}
+          onPick={onPick}
+          label="Map of air quality, places to play and open games"
+          legend={
+            <HazeLegend>
+              {prefs.home && (
+                <>
+                  <li><i className="key key--go" />Good air at the venue</li>
+                  <li><i className="key key--caution" />Go easy</li>
+                  <li><i className="key key--avoid" />Too smoggy</li>
+                  <li><i className="key key--indoor" />Indoor</li>
+                  {plan?.games?.length > 0 && <li><i className="key key--game" />Open game</li>}
+                </>
+              )}
+            </HazeLegend>
+          }
+        />
+      </div>
     </div>
+  );
+}
+
+function describePlan(p) {
+  const a = ACTIVITIES.find((x) => x.key === p.activity)?.label || p.activity;
+  const who = p.activity === "errands" ? "" : `, ${p.people} ${p.people === 1 ? "person" : "people"}`;
+  const when = p.when?.length ? WHEN.filter((w) => p.when.includes(w.key)).map((w) => w.label.toLowerCase()).join(" or ") : "any time";
+  return `${a}${who}, ${when}`;
+}
+
+// The landing snapshot: what the air is doing across NCR right now, from the same stations as the map.
+function NcrNow({ stations }) {
+  const fresh = stations.filter((s) => s.value != null && !s.stuck && s.age_min != null && s.age_min <= 120);
+  if (fresh.length < 5) return null;
+  const vals = fresh.map((s) => s.value).sort((a, b) => a - b);
+  const median = vals[Math.floor(vals.length / 2)];
+  const band = bandFor(median);
+  const byValue = [...fresh].sort((a, b) => a.value - b.value);
+  const clean = byValue.slice(0, 3);
+  const worst = byValue.slice(-3).reverse();
+  const short = (n) => n.replace(/,?\s*(Delhi|Noida|Gurugram|Gurgaon|Faridabad|Ghaziabad|Greater Noida)?\s*-\s*[A-Z]+$/, "").trim();
+  return (
+    <section className="ncr" aria-labelledby="ncr-h">
+      <h2 id="ncr-h" className="answer__lead">Across Delhi NCR right now</h2>
+      <p className="ncr__big">
+        <span className="score score--md">{Math.round(median)}</span>
+        <span>µg/m³ PM2.5 at a typical station, <b>{band.label.toLowerCase()}</b></span>
+      </p>
+      <div className="ncr__cols">
+        <div>
+          <h3>Cleanest now</h3>
+          <ol>{clean.map((s) => <li key={s.id}><span>{short(s.name)}</span><b>{Math.round(s.value)}</b></li>)}</ol>
+        </div>
+        <div>
+          <h3>Worst now</h3>
+          <ol>{worst.map((s) => <li key={s.id}><span>{short(s.name)}</span><b>{Math.round(s.value)}</b></li>)}</ol>
+        </div>
+      </div>
+      <p className="field__hint">From {fresh.length} stations that reported in the last 2 hours. Air can differ a lot within a few kilometres, which is why your starting point matters.</p>
+    </section>
+  );
+}
+
+export function Footer() {
+  return (
+    <footer className="foot">
+      <p>
+        Air readings come from CPCB stations via OpenAQ and data.gov.in, collected every 15 minutes. Weather and the PM2.5 forecast come from Open-Meteo.
+        Places come from OpenStreetMap and from players. Health guidance is general, not medical advice. Your location stays in this browser;
+        requests use it rounded to about 100 m.
+      </p>
+    </footer>
   );
 }
 
@@ -218,45 +318,66 @@ function Answer({ plan, best, loading }) {
     const ex = plan.excluded || {};
     const noData = plan.here.value == null;
     return (
-      <section className="hero">
-        <h1>{noData ? "No reliable air readings near you right now." : `No ${a.label.toLowerCase()} window fits in the next 24 hours.`}</h1>
-        <p className="hero__why">
+      <section className="answer answer--empty">
+        <h2 className="answer__lead">{noData ? "No reliable air readings near you right now." : `No ${a.label.toLowerCase()} window fits in the next 24 hours.`}</h2>
+        <p className="answer__advice">
           {noData
             ? "No station within 25 km has reported in the last 12 hours. Try again later, or pick another area."
             : ex.daylight && plan.criteria?.dark === "exclude"
-            ? `${a.label} needs daylight, and none of your chosen times has ${a.duration_h} hours of it. Sunset is around 5:30 PM in December. Try adding afternoon.`
-            : "None of the times you picked work. Try adding another part of the day."}
+            ? `${a.label} needs daylight, and none of your chosen times has ${a.duration_h} hours of it. Sunset is around 5:30 PM in December. Add afternoon.`
+            : "None of the times you picked work. Add another part of the day."}
         </p>
       </section>
     );
   }
   const band = bandFor(best.value);
   return (
-    <section className={`hero hero--${band.key} ${loading ? "is-loading" : ""}`} aria-live="polite">
-      <h1>
-        <span className="hero__ground">{best.verdict === "avoid" ? `Least smoggy time to ${what}` : `Best time to ${what}`}</span>
-        <span className="hero__when">{best.now ? "right now" : `${best.day.toLowerCase()} ${best.label}`}</span>
-      </h1>
-      <div className="hero__facts">
-        <p className="hero__num">
-          <b>{Math.round(best.low)}–{Math.round(best.high)}</b>
-          <span>µg/m³ PM2.5 likely, {band.label.toLowerCase()}</span>
-        </p>
-        <p className="hero__advice">{best.advice}</p>
+    <section className={`answer ${loading ? "is-loading" : ""}`} aria-live="polite" aria-labelledby="answer-h">
+      <h2 id="answer-h" className="answer__lead">{best.verdict === "avoid" ? `Least smoggy time to ${what}` : `Best time to ${what}`}</h2>
+      <p className="answer__time">
+        <span className="score">{best.now ? "Now" : best.label}</span>
+        {!best.now && <span className="answer__day">{best.day.toLowerCase()}</span>}
+      </p>
+      <p className="answer__air">
+        <i className={`swatch fill--${band.key}`} />
+        <span><b>{Math.round(best.low)}–{Math.round(best.high)}</b> µg/m³ PM2.5 likely, {band.label.toLowerCase()}</span>
+      </p>
+      <p className="answer__advice">{best.advice}</p>
+
+      <SkyBand hourly={plan.hourly} best={best} limits={LIMITS[plan.activity.intensity]} />
+
+      <ul className="facts">
         {nowVd && !best.now && (
-          <p className="hero__why">
-            Right now: <span className={`verdict-chip verdict-chip--${nowVd.cls}`}>{nowVd.label}</span> up to {Math.round(now.high)}.{now.advice !== best.advice ? ` ${now.advice}` : ""}
-          </p>
+          <li>Right now: <span className={`tag tag--${nowVd.cls}`}>{nowVd.label}</span>, up to {Math.round(now.high)} µg/m³.</li>
         )}
-        <WhyThisTime best={best} cleanest={plan.cleanest_window} activity={a} />
-        {plan.tip && <p className="hero__tip">{plan.tip}</p>}
-        {plan.group?.text && <p className="hero__why">{plan.group.text}</p>}
+        {plan.tip && <li className="facts__warn">{plan.tip}</li>}
+        {plan.group?.text && <li>{plan.group.text}</li>}
         {plan.here.contributors?.[0] && (
-          <p className="hero__why">
-            Nearest reading: {plan.here.contributors[0].name}, {fmtKm(plan.here.contributors[0].distance_km)} away, {fmtAge(plan.here.contributors[0].age_min)}.
-          </p>
+          <li>
+            {CONFIDENCE_LABEL[plan.here.confidence]}: {plan.here.contributors[0].name} station is {fmtKm(plan.here.contributors[0].distance_km)} away and reported {fmtAge(plan.here.contributors[0].age_min)}.
+          </li>
         )}
-      </div>
+        {plan.best_windows.length > 1 && (
+          <li>
+            {plan.best_windows[1].verdict === "avoid" ? "Next best: " : "Also good: "}
+            {plan.best_windows.slice(1).map((w, i) => <span key={w.start}>{i > 0 && ", "}{w.day.toLowerCase()} {w.label}</span>)}.
+          </li>
+        )}
+      </ul>
+
+      <details className="more">
+        <summary>Why this time</summary>
+        <WhyThisTime best={best} cleanest={plan.cleanest_window} activity={a} />
+        <HowWePick plan={plan} best={best} />
+        <p className="more__note">
+          {plan.projection_shape === "forecast"
+            ? "Later hours follow the CAMS PM2.5 forecast (via Open-Meteo), blended with this area's usual daily cycle."
+            : plan.projection_shape === "learned"
+            ? "Later hours follow this area's usual daily smog cycle, learned from the last two weeks."
+            : "Later hours follow a typical Delhi winter daily cycle (not enough local history yet)."}
+          {plan.weather_source === "typical" && " The weather forecast is unavailable, so fog, cold and daylight use a typical December day."}
+        </p>
+      </details>
     </section>
   );
 }
@@ -274,16 +395,16 @@ function WhyThisTime({ best, cleanest, activity }) {
   const differs = cleanest && cleanest.start !== best.start;
   return (
     <div className="why">
-      <p className="why__line">
-        <b>Score {Math.round(best.score)}</b> (lower is better):{" "}
-        {parts.map(([k, v], i) => <span key={k}>{i > 0 && " + "}{PART_LABEL[k]} {Math.round(v)}</span>)}
-        {wx.temp_c != null && <>. Around {Math.round(wx.temp_c)}°C{wx.min_visibility_m != null && `, ${fmtVis(wx.min_visibility_m)}`}.</>}
+      <p>
+        <b>Score {Math.round(best.score)}</b>, lower is better:{" "}
+        {parts.map(([k, v], i) => <span key={k}>{i > 0 && " + "}{PART_LABEL[k]} {Math.round(v)}</span>)}.
+        {wx.temp_c != null && <> Around {Math.round(wx.temp_c)}°C{wx.min_visibility_m != null && `, ${fmtVis(wx.min_visibility_m)}`}.</>}
       </p>
-      <p className="why__line">
+      <p>
         You'd breathe in about <b>{best.dose_ug.toLocaleString()} µg</b> of PM2.5 over {activity.duration_h} h of {activity.label.toLowerCase()} at the worst likely level.
       </p>
       {differs && (
-        <p className="why__line">
+        <p>
           The cleanest air is {cleanest.day.toLowerCase()} {cleanest.label} (up to {Math.round(cleanest.high)}), but it scores worse for {activity.label.toLowerCase()} because of {cleanest.penalties.join(" and ") || "the other factors"}.
         </p>
       )}
@@ -295,23 +416,21 @@ function HowWePick({ plan, best }) {
   const c = plan.criteria || {};
   const [fine] = plan.limits || [60];
   return (
-    <details className="how">
-      <summary>How the best time is picked for {plan.activity.label.toLowerCase()}</summary>
-      <p>Every possible {plan.activity.duration_h}-hour window gets a score. Lowest wins:</p>
+    <div className="how">
+      <p>Every possible {plan.activity.duration_h}-hour window gets a score. The lowest wins.</p>
       <ul>
-        <li><b>Air</b> = 100 × worst likely PM2.5 ÷ {fine} (the "fine" level for {plan.activity.intensity}-intensity activity). This dominates.</li>
-        <li><b>Cold</b> = 4 per °C below {c.cold_min_c}°C. Cold dry air tightens airways during hard exercise.</li>
-        <li><b>Fog</b> = {Math.round(60 * c.fog_weight)} × share of hours under 1 km visibility (+{Math.round(20 * c.fog_weight)} for 1–2 km).{c.fog_weight >= 0.8 ? " You can't track a ball or be seen on the road in fog." : ""}</li>
-        <li><b>After dark</b> = {c.dark === "exclude" ? "not allowed: needs daylight." : `${c.dark} × share of the window after sunset${c.dark <= 8 ? " (most turfs and courts are lit)." : "."}`}</li>
-        <li><b>Rain</b> = 40 × share of rainy hours.</li>
-        <li><b>Rush hour</b> = {Math.round(15 * c.traffic_weight)} × share of weekday hours in 8–10 AM or 5–8 PM, when roadside PM2.5 spikes.</li>
-        {c.crowd && <li><b>Busy shops</b> = 10 × share of hours in 6–9 PM.</li>}
+        <li><b>Air</b> is 100 × worst likely PM2.5 ÷ {fine}, the "fine" level for {plan.activity.intensity}-intensity activity. This dominates.</li>
+        <li><b>Cold</b> adds 4 per °C below {c.cold_min_c}°C.</li>
+        <li><b>Fog</b> adds {Math.round(60 * c.fog_weight)} × the share of hours under 1 km visibility.</li>
+        <li><b>After dark</b> is {c.dark === "exclude" ? "not allowed: this needs daylight." : `${c.dark} × the share of the window after sunset.`}</li>
+        <li><b>Rain</b> adds 40 × the share of rainy hours.</li>
+        <li><b>Rush hour</b> adds {Math.round(15 * c.traffic_weight)} × the share of weekday hours in 8–10 AM or 5–8 PM.</li>
+        {c.crowd && <li><b>Busy shops</b> adds 10 × the share of hours in 6–9 PM.</li>}
       </ul>
       <p>
-        Breathing rate for {plan.activity.label.toLowerCase()}: about {c.ventilation_m3h} m³ of air an hour (walking is about 1.2, sprinting sports about 3).
-        That's why the same air is a bigger deal for football than for a grocery run.
-        {best && ` In ${best.day.toLowerCase()}'s ${best.label} window that's ${best.dose_ug.toLocaleString()} µg.`}
+        You breathe about {c.ventilation_m3h} m³ of air an hour doing this.
+        {best && ` In the ${best.label} window that's ${best.dose_ug.toLocaleString()} µg of PM2.5.`}
       </p>
-    </details>
+    </div>
   );
 }

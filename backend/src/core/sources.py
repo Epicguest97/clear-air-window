@@ -203,6 +203,29 @@ def fetch_cpcb(key, states=("Delhi", "Haryana", "Uttar_Pradesh")):
     return stations
 
 
+def dedupe_sites(stations):
+    """Collapse stored stations that are the same physical site (within SAME_SITE_KM).
+
+    Ingest merges OpenAQ and CPCB within one run, but if OpenAQ skips a site in one
+    run, the CPCB copy is stored under its own id and both records live on. Counting
+    one sensor twice would overweight it, so keep the freshest reading per site and
+    remember the other as a cross-check."""
+    ordered = sorted(stations, key=lambda s: s.get("reported_at") or "", reverse=True)
+    kept = []
+    for s in ordered:
+        if s.get("lat") is None:
+            continue
+        twin = next((k for k in kept if haversine_km(k["lat"], k["lon"], s["lat"], s["lon"]) <= SAME_SITE_KM), None)
+        if twin is None:
+            kept.append(dict(s))
+            continue
+        if "cross_check" not in twin and s.get("value") is not None:
+            twin["cross_check"] = {"source": s.get("source"), "value": s["value"], "reported_at": s.get("reported_at")}
+        if not twin.get("profile") and s.get("profile"):
+            twin["profile"] = s["profile"]  # the older record may hold the longer history
+    return kept
+
+
 def merge_sources(primary, secondary):
     """Merge two station lists. A secondary station within SAME_SITE_KM of a primary
     one is the same physical site: keep the primary id, but take whichever reading
