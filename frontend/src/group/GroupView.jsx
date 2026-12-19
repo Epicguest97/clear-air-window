@@ -4,7 +4,10 @@ import { bandFor, fmtKm } from "../format.js";
 import PlaceSearch from "../PlaceSearch.jsx";
 import AirMap, { HazeLegend, esc } from "../map/AirMap.jsx";
 import useStations from "../map/useStations.js";
-import { ActivityPicker, WhenPicker } from "../plan/Controls.jsx";
+import { ActivityPicker, HealthPicker, WhenPicker } from "../plan/Controls.jsx";
+import MapSheet from "../components/MapSheet.jsx";
+import { loadPrefs } from "../prefs.js";
+import { useShare, whatsappUrl } from "../share.js";
 import SkyBand from "../plan/SkyBand.jsx";
 import { VERDICT, directionsUrl, searchBookingUrl } from "../plan/links.js";
 import { Footer } from "../plan/PlanView.jsx";
@@ -25,7 +28,7 @@ function initialGroup() {
     const g = JSON.parse(localStorage.getItem(KEY));
     if (g?.people) return g;
   } catch { /* fall through */ }
-  return { activity: "football", when: [], people: [newPerson("You"), newPerson("Friend 2"), newPerson("Friend 3"), newPerson("Friend 4")] };
+  return { activity: "football", when: [], health: "general", people: [newPerson("You"), newPerson("Friend 2"), newPerson("Friend 3"), newPerson("Friend 4")] };
 }
 
 const initials = (name) => (name || "?").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
@@ -39,7 +42,8 @@ export default function GroupView() {
   const [chosenId, setChosenId] = useState(null);
   const [plan, setPlan] = useState(null);
   const [planError, setPlanError] = useState(null);
-  const [copied, setCopied] = useState(false);
+  const [shareState, shareIt] = useShare();
+  const [saved] = useState(() => loadPrefs().places || []);
   const stations = useStations();
   const listEnd = useRef(null);
 
@@ -65,14 +69,14 @@ export default function GroupView() {
     setVenuesError(null);
     const t = setTimeout(async () => {
       try {
-        const v = await getVenues({ ...mid, activity: group.activity });
+        const v = await getVenues({ ...mid, activity: group.activity, sensitive: group.health === "sensitive" });
         if (alive) setVenues(v);
       } catch (e) {
         if (alive) setVenuesError(e.message);
       }
     }, 350);
     return () => { alive = false; clearTimeout(t); };
-  }, [midKey, group.activity]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [midKey, group.activity, group.health]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ranked = useMemo(() => {
     const vs = (venues?.venues || []).filter((v) => v.named || v.source === "community");
@@ -88,14 +92,14 @@ export default function GroupView() {
     let alive = true;
     const t = setTimeout(async () => {
       try {
-        const p = await getPlan({ lat: chosen.venue.lat, lon: chosen.venue.lon, activity: group.activity, people: Math.max(1, group.people.length), when: group.when });
+        const p = await getPlan({ lat: chosen.venue.lat, lon: chosen.venue.lon, activity: group.activity, people: Math.max(1, group.people.length), when: group.when, sensitive: group.health === "sensitive" });
         if (alive) { setPlan(p); setPlanError(null); }
       } catch (e) {
         if (alive) setPlanError(e.message);
       }
     }, 300);
     return () => { alive = false; clearTimeout(t); };
-  }, [chosen?.venue.id, group.activity, group.people.length, group.when.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chosen?.venue.id, group.activity, group.people.length, group.when.join(","), group.health]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function onPick(pt) {
     if (picking === "add") {
@@ -109,16 +113,13 @@ export default function GroupView() {
     setPicking(null);
   }
 
-  async function share() {
-    const url = `${window.location.origin}${window.location.pathname}?view=group#g=${encodeGroup(group)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      window.prompt("Copy this link", url);
-    }
-  }
+  const groupUrl = () => `${window.location.origin}${window.location.pathname}?view=group#g=${encodeGroup(group)}`;
+  const groupText = () => {
+    if (!chosen) return "Where should we meet?";
+    const when = best ? ` ${best.now ? "now" : `${best.day.toLowerCase()} ${best.label}`}, PM2.5 likely ${Math.round(best.low)}–${Math.round(best.high)}` : "";
+    return `Let's meet at ${chosen.venue.name}: the longest trip is ${fmtKm(chosen.longest)}.${when ? ` Best time:${when}.` : ""}`;
+  };
+  const share = () => shareIt({ title: "Clear Air Window", text: groupText(), url: groupUrl() });
 
   const markers = useMemo(() => {
     const out = [];
@@ -157,6 +158,7 @@ export default function GroupView() {
           </div>
           <ActivityPicker value={group.activity} onChange={(activity) => set({ activity })} />
           <WhenPicker value={group.when} onChange={(when) => set({ when })} />
+          <HealthPicker value={group.health} onChange={(health) => set({ health })} />
 
           <fieldset className="field">
             <legend className="field__q">Who's coming, and from where?</legend>
@@ -171,6 +173,7 @@ export default function GroupView() {
                       placeholder="Where from?"
                       value={p.lat != null ? p : null}
                       allowMyLocation={i === 0}
+                      saved={i === 0 ? saved : []}
                       onChange={(pt) => setPerson(p.id, pt)}
                       onPickOnMap={() => setPicking(picking === p.id ? null : p.id)}
                       picking={picking === p.id}
@@ -207,7 +210,7 @@ export default function GroupView() {
             {!venues && !venuesError && <p className="loading">Looking for places near the middle of your group…</p>}
             {venuesError && <div className="alert" role="alert"><p>{venuesError}</p></div>}
             {venues && !ranked.length && (
-              <p className="empty">No places for this activity within 8 km of the middle of your group. OpenStreetMap is thin here; try another activity, or add a venue from the "Just me" view.</p>
+              <p className="empty">No places for this activity within 8 km of the middle of your group. OpenStreetMap is thin here; try another activity, or try moving the group's starting points.</p>
             )}
 
             {chosen && (
@@ -253,7 +256,8 @@ export default function GroupView() {
                   {chosen.venue.booking_url
                     ? <a className="btn btn--line" href={chosen.venue.booking_url} target="_blank" rel="noopener noreferrer">Book</a>
                     : <a className="btn btn--line" href={searchBookingUrl(chosen.venue, plan?.location?.region_name)} target="_blank" rel="noopener noreferrer">Find booking</a>}
-                  <button type="button" className="btn btn--line" onClick={share}>{copied ? "Link copied" : "Copy link for the group"}</button>
+                  <button type="button" className="btn btn--line" onClick={share}>{shareState === "copied" ? "Link copied" : "Share with the group"}</button>
+                  <a className="btn btn--line" href={whatsappUrl(groupText(), groupUrl())} target="_blank" rel="noopener noreferrer">WhatsApp</a>
                 </div>
 
                 {ranked.length > 1 && (
@@ -283,7 +287,7 @@ export default function GroupView() {
         <Footer />
       </div>
 
-      <div className="split__map">
+      <MapSheet picking={!!picking} onCancelPick={() => setPicking(null)}>
         <AirMap
           haze={stations}
           markers={markers}
@@ -301,7 +305,7 @@ export default function GroupView() {
             </HazeLegend>
           }
         />
-      </div>
+      </MapSheet>
     </div>
   );
 }

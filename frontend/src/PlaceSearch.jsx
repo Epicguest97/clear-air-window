@@ -29,7 +29,7 @@ async function search(q, signal) {
  * Type a place, use your current location, or pick a popular area.
  * onChange({lat, lon, label})
  */
-export default function PlaceSearch({ value, onChange, placeholder = "Search a place, sector or campus", allowMyLocation = true, autoFocus, inputId, onPickOnMap, picking, size = "lg" }) {
+export default function PlaceSearch({ value, onChange, saved = [], placeholder = "Search a place, sector or campus", allowMyLocation = true, autoFocus, inputId, onPickOnMap, picking, size = "lg" }) {
   const id = useId();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -68,6 +68,7 @@ export default function PlaceSearch({ value, onChange, placeholder = "Search a p
     ? results.map((r) => ({ ...r, kind: "result" }))
     : [
         ...(allowMyLocation ? [{ kind: "me", label: "Use my current location" }] : []),
+        ...saved.map((p) => ({ lat: p.lat, lon: p.lon, label: p.name, context: p.label && p.label !== p.name ? p.label : "", kind: "saved" })),
         ...PLACES.map((p) => ({ lat: p.lat, lon: p.lon, label: p.name, kind: "preset" })),
       ];
 
@@ -125,6 +126,7 @@ export default function PlaceSearch({ value, onChange, placeholder = "Search a p
       {open && (typing ? results.length > 0 || !busy : true) && (
         <ul className="place__list" id={`${id}-list`} role="listbox">
           {options.map((o, i) => [
+            o.kind === "saved" && options[i - 1]?.kind !== "saved" && <li key="saved" className="place__group" role="presentation">Your places</li>,
             o.kind === "preset" && options[i - 1]?.kind !== "preset" && <li key="group" className="place__group" role="presentation">Popular areas</li>,
             <li
               key={`${o.kind}-${o.label}-${i}`}

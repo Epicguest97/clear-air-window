@@ -65,7 +65,7 @@ export function rankVenues(venues, people, mode = "fair") {
 
 // Share a group as a link. Names and spots rounded to ~100 m; nothing is stored on a server.
 export function encodeGroup(g) {
-  const compact = { a: g.activity, w: g.when, p: g.people.filter((p) => p.lat != null).map((p) => [p.name, +p.lat.toFixed(3), +p.lon.toFixed(3), p.label || ""]) };
+  const compact = { a: g.activity, w: g.when, ...(g.health === "sensitive" ? { s: 1 } : {}), p: g.people.filter((p) => p.lat != null).map((p) => [p.name, +p.lat.toFixed(3), +p.lon.toFixed(3), p.label || ""]) };
   return btoa(unescape(encodeURIComponent(JSON.stringify(compact)))).replace(/=+$/, "");
 }
 
@@ -75,6 +75,7 @@ export function decodeGroup(s) {
     return {
       activity: c.a || "football",
       when: Array.isArray(c.w) ? c.w : [],
+      health: c.s ? "sensitive" : "general",
       people: (c.p || []).slice(0, 12).map(([name, lat, lon, label], i) => ({ id: `p${i}-${Date.now()}`, name: String(name).slice(0, 24), lat: +lat, lon: +lon, label: String(label || "").slice(0, 60) })),
     };
   } catch {

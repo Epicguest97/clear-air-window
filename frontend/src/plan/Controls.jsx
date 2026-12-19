@@ -69,3 +69,17 @@ export function PeopleStepper({ value, onChange, min = 1, max = 60 }) {
     </div>
   );
 }
+
+export function HealthPicker({ value = "general", onChange }) {
+  const on = value === "sensitive";
+  return (
+    <label className="health">
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked ? "sensitive" : "general")} />
+      <span className="health__box" aria-hidden="true" />
+      <span className="health__text">
+        <b>Anyone sensitive to smog?</b>
+        <small>Asthma, a heart or lung condition, kids, over-65s or pregnancy. We'll use stricter limits.</small>
+      </span>
+    </label>
+  );
+}

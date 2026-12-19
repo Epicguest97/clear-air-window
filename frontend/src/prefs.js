@@ -36,14 +36,57 @@ export const PLACES = [
   { name: "Ballabgarh", lat: 28.341, lon: 77.325 },
 ];
 
+const DEFAULTS = { activity: "football", people: 10, home: null, when: [], health: "general", places: [] };
+
 export function loadPrefs() {
   try {
-    return { activity: "football", people: 10, home: null, when: [], ...JSON.parse(localStorage.getItem(KEY) || "{}") };
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") };
   } catch {
-    return { activity: "football", people: 10, home: null, when: [] };
+    return { ...DEFAULTS };
   }
 }
 
 export function savePrefs(p) {
   localStorage.setItem(KEY, JSON.stringify(p));
+}
+
+// ---------------------------------------------------------------- saved places
+
+export const MAX_PLACES = 6;
+export const PLACE_NAMES = ["Home", "Office", "College", "Gym"];
+
+const near = (a, b) => a && b && Math.abs(a.lat - b.lat) < 0.002 && Math.abs(a.lon - b.lon) < 0.002;
+
+/** The saved place at this spot (within ~200 m), if any. */
+export const savedAt = (places, pt) => (places || []).find((p) => near(p, pt));
+
+export function addPlace(places, name, pt) {
+  const rest = (places || []).filter((p) => !near(p, pt) && p.name.toLowerCase() !== name.toLowerCase());
+  const place = { id: `pl${Date.now().toString(36)}`, name: name.trim().slice(0, 20), lat: +pt.lat.toFixed(4), lon: +pt.lon.toFixed(4), label: pt.label || "" };
+  return [...rest, place].slice(-MAX_PLACES);
+}
+
+export const renamePlace = (places, id, name) => places.map((p) => (p.id === id ? { ...p, name: name.trim().slice(0, 20) || p.name } : p));
+export const removePlace = (places, id) => places.filter((p) => p.id !== id);
+
+// ---------------------------------------------------------------- shared plan links
+
+/** ?at=lat,lon&a=activity&n=people&w=morning,evening&s=1 -> a plan to show, or null. */
+export function readSharedPlan(search = window.location.search) {
+  const q = new URLSearchParams(search);
+  const at = (q.get("at") || "").split(",").map(Number);
+  if (at.length !== 2 || at.some((x) => !Number.isFinite(x))) return null;
+  const activity = ACTIVITIES.some((a) => a.key === q.get("a")) ? q.get("a") : "football";
+  const when = (q.get("w") || "").split(",").filter((w) => WHEN.some((x) => x.key === w));
+  const people = Math.min(60, Math.max(1, parseInt(q.get("n"), 10) || 1));
+  return { home: { lat: at[0], lon: at[1], label: q.get("l")?.slice(0, 60) || "Shared spot" }, activity, people, when, health: q.get("s") === "1" ? "sensitive" : "general" };
+}
+
+export function sharedPlanUrl(prefs) {
+  const q = new URLSearchParams({ view: "plan", at: `${prefs.home.lat.toFixed(3)},${prefs.home.lon.toFixed(3)}`, a: prefs.activity });
+  if (prefs.activity !== "errands") q.set("n", prefs.people);
+  if (prefs.when?.length) q.set("w", prefs.when.join(","));
+  if (prefs.health === "sensitive") q.set("s", "1");
+  if (prefs.home.label && !/^(My location|A spot on the map)$/.test(prefs.home.label)) q.set("l", prefs.home.label);
+  return `${window.location.origin}${window.location.pathname}?${q}`;
 }
