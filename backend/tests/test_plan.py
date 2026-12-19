@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import core.repo as repo_mod  # noqa: E402
 import core.venues as venues_mod  # noqa: E402
-from core.activities import group_advice, verdict, ACTIVITIES  # noqa: E402
+from core.activities import ACTIVITIES, for_person, group_advice, limits_for, mask_advice, verdict  # noqa: E402
 from core.estimate import iso_utc  # noqa: E402
 from core.outlook import best_windows, hourly_slots, window_label  # noqa: E402
 from core.venues import cells_for, matches, normalize  # noqa: E402
@@ -17,7 +17,6 @@ from core.venues import cells_for, matches, normalize  # noqa: E402
 NOW = datetime(2026, 12, 18, 4, 30, tzinfo=timezone.utc)  # 10:00 IST
 HOME = (28.474, 77.504)  # Greater Noida
 CID = {"headers": {"x-client-id": "test-device-0000000001"}}
-CID2 = {"headers": {"x-client-id": "test-device-0000000002"}}
 
 FAKE_OSM = [
     {"type": "way", "id": 1, "center": {"lat": 28.476, "lon": 77.506}, "tags": {"leisure": "pitch", "sport": "soccer", "name": "Kick Off Turf", "surface": "artificial_turf", "website": "https://example.org/kickoff"}},
@@ -133,37 +132,49 @@ def test_plan_rejects_outside_area_and_bad_activity(api):
     assert api("GET", "/plan", {"lat": HOME[0], "lon": HOME[1], "activity": "polo"})[0] == 400
 
 
-def test_games_flow(api):
-    start = iso_utc(NOW + timedelta(hours=6))
-    status, g = api("POST", "/games", body={"activity": "football", "venue_name": "Kick Off Turf", "lat": 28.476, "lon": 77.506, "start": start, "players_needed": 2, "host_name": "Aman", "note": "5-a-side, bring bibs"})
-    assert status == 200 and g["mine"] and g["spots_left"] == 2
-
-    status, games = api("GET", "/games", {"lat": HOME[0], "lon": HOME[1]}, ev=CID2)
-    assert [x["id"] for x in games] == [g["id"]] and not games[0]["mine"]
-    assert games[0]["air"] is not None
-
-    assert api("POST", f"/games/{g['id']}/join", ev=CID)[0] == 400  # host can't join own game
-    status, j = api("POST", f"/games/{g['id']}/join", ev=CID2)
-    assert status == 200 and j["you_joined"] and j["spots_left"] == 1
-    assert api("POST", f"/games/{g['id']}/join", ev=CID2)[0] == 400  # no double join
-    status, l = api("POST", f"/games/{g['id']}/leave", ev=CID2)
-    assert status == 200 and l["spots_left"] == 2
-    assert "joiners" not in j and "host" not in j
-    assert api("DELETE", f"/games/{g['id']}", ev=CID2)[0] == 400  # only the host can cancel
-    assert api("DELETE", f"/games/{g['id']}", ev=CID)[0] == 200
-    assert api("GET", "/games", {"lat": HOME[0], "lon": HOME[1]})[1] == []
+def test_sensitive_tightens_limits():
+    football = for_person(ACTIVITIES["football"], sensitive=True)
+    assert limits_for(football) == (36, 72)
+    assert limits_for(ACTIVITIES["football"]) == (60, 120)
+    assert verdict(ACTIVITIES["football"], 50) == "go"
+    assert verdict(football, 50) == "caution"
+    assert verdict(for_person(ACTIVITIES["errands"], True), 100) == "caution"
 
 
-def test_game_validation(api):
-    base = {"activity": "football", "venue_name": "X", "lat": 28.476, "lon": 77.506, "players_needed": 2, "host_name": "A"}
-    assert api("POST", "/games", body={**base, "start": iso_utc(NOW + timedelta(days=9))})[0] == 400
-    assert api("POST", "/games", body={**base, "start": iso_utc(NOW + timedelta(hours=2))}, ev={"headers": {}})[0] == 400
-    assert api("POST", "/games", body={**base, "start": iso_utc(NOW + timedelta(hours=2)), "booking_url": "javascript:alert(1)"})[0] == 400
+def test_mask_advice():
+    assert mask_advice("football", 40) is None
+    assert "N95" in mask_advice("errands", 150)
+    assert "indoors" in mask_advice("football", 150)
+    assert "inhaler" in mask_advice("football", 30, for_person(ACTIVITIES["football"], True))
 
 
-def test_community_venue_shows_first(api):
-    status, v = api("POST", "/venues", body={"name": "Goal Box Turf", "activities": ["football"], "lat": 28.478, "lon": 77.507, "indoor": False, "booking_url": "https://example.org/book", "price_note": "₹1200/hr"})
-    assert status == 200 and "added_by" not in v
-    _, body = api("GET", "/venues", {"lat": HOME[0], "lon": HOME[1], "activity": "football"})
-    community = [x for x in body["venues"] if x["source"] == "community"]
-    assert community and community[0]["booking_url"] == "https://example.org/book"
+def test_plan_sensitive(api):
+    _, plain = api("GET", "/plan", {"lat": HOME[0], "lon": HOME[1], "activity": "errands"})
+    _, sens = api("GET", "/plan", {"lat": HOME[0], "lon": HOME[1], "activity": "errands", "sensitive": "1"})
+    assert plain["limits"] == [120, 250] and not plain["sensitive"]
+    assert sens["limits"] == [72, 150] and sens["sensitive"]
+    assert "games" not in sens
+    rank = {"go": 0, "caution": 1, "avoid": 2}
+    assert rank[sens["best_windows"][0]["verdict"]] >= rank[plain["best_windows"][0]["verdict"]]
+    assert "inhaler" in sens["mask"]
+    _, vb = api("GET", "/venues", {"lat": HOME[0], "lon": HOME[1], "activity": "football", "sensitive": "1"})
+    turf = next(v for v in vb["venues"] if v["name"] == "Kick Off Turf")
+    assert turf["air"]["verdict"] == "avoid"
+
+
+def test_removed_routes(api):
+    assert api("GET", "/games", {"lat": HOME[0], "lon": HOME[1]})[0] == 404
+    assert api("POST", "/venues", body={"name": "X"})[0] == 404
+
+
+def test_three_day_outlook(api):
+    _, body = api("GET", "/plan", {"lat": HOME[0], "lon": HOME[1], "activity": "football"})
+    days = body["days"]
+    assert [d["day"] for d in days][:2] == ["Today", "Tomorrow"] and len(days) == 3
+    assert len(body["hourly"]) == 24
+    for d in days:
+        assert d["low"] <= d["typical"] <= d["high"]
+        assert d["best"] is None or d["best"]["start"][:10] == d["date"]
+    # further ahead = less certain: day 3's spread is wider than tomorrow's for the same daily cycle
+    spread = lambda d: (d["high"] - d["low"]) / max(d["typical"], 1)
+    assert spread(days[2]) > spread(days[1])

@@ -8,6 +8,11 @@ from .scoring import explain, in_availability, score_window
 from .weather import at, daylight_minutes
 
 
+def day_label(d, today):
+    ahead = (d - today).days
+    return "Today" if ahead == 0 else "Tomorrow" if ahead == 1 else d.strftime("%A")
+
+
 def hourly_slots(now, hours=24):
     """One slot per hour, starting with the current hour (in progress)."""
     local = now.astimezone(IST).replace(minute=0, second=0, microsecond=0)
@@ -23,7 +28,7 @@ def hourly_slots(now, hours=24):
                 "hour": start.hour,
                 "hours": [start.hour],
                 "in_progress": i == 0,
-                "day": "Today" if start.date() == local.date() else "Tomorrow",
+                "day": day_label(start.date(), local.date()),
             }
         )
     return out
@@ -121,7 +126,7 @@ def best_windows(hourly, activity_key, activity, count=3, weather=None, when=Non
                 "high": round(worst, 1),
                 "low": round(min(x["low"] for x in w), 1),
                 "verdict": verdict(activity, worst),
-                "advice": advice(activity_key, worst),
+                "advice": advice(activity_key, worst, activity),
                 "band": band_for(mid),
                 "projected": any(x["projected"] for x in w),
                 "now": w[0]["in_progress"],
@@ -153,6 +158,46 @@ def window_now(hourly, activity_key, activity):
         "low": h["low"],
         "high": h["high"],
         "verdict": verdict(activity, h["high"]),
-        "advice": advice(activity_key, h["high"]),
+        "advice": advice(activity_key, h["high"], activity),
         "band": h["band"],
     }
+
+
+def daily_outlook(hourly, activity_key, activity, weather=None, when=None, days=3):
+    """One summary per calendar day (IST): the likely range during the activity's
+    hours, its best window that day, and the weather that matters. Later days are
+    projections with wider bands, and say so through the range."""
+    by_day = {}
+    for h in hourly:
+        by_day.setdefault(h["key"][:10], []).append(h)
+    open_h, close_h = activity["hours"]
+    out = []
+    for date, hs in list(by_day.items())[:days]:
+        awake = [h for h in hs if open_h <= h["hour"] < close_h and h["value"] is not None]
+        if not awake:
+            continue
+        picked, _, _ = best_windows(hs, activity_key, activity, count=1, weather=weather, when=when)
+        best = picked[0] if picked else None
+        vals = sorted(h["value"] for h in awake)
+        typical = vals[len(vals) // 2]
+        wx = [h.get("weather") or {} for h in awake]
+        temps = [w["temp_c"] for w in wx if w.get("temp_c") is not None]
+        vis = [w["visibility_m"] for w in wx if w.get("visibility_m") is not None]
+        out.append(
+            {
+                "date": date,
+                "day": hs[0]["day"],
+                "from_hour": awake[0]["hour"],
+                "typical": round(typical, 1),
+                "low": round(min(h["low"] for h in awake), 1),
+                "high": round(max(h["high"] for h in awake), 1),
+                "band": band_for(typical),
+                "verdict": verdict(activity, max(h["high"] for h in awake)),
+                "best": {k: best[k] for k in ("start", "label", "value", "low", "high", "verdict", "band", "now")} if best else None,
+                "temp_min": round(min(temps)) if temps else None,
+                "temp_max": round(max(temps)) if temps else None,
+                "fog": bool(vis) and min(vis) < 1000,
+                "rain": any((w.get("precip_mm") or 0) > 0.5 for w in wx),
+            }
+        )
+    return out

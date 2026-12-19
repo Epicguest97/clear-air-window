@@ -22,7 +22,7 @@ Breathed-in dose = worst-likely PM2.5 x breathing rate x hours. It doesn't chang
 the ranking (it's the same air) but shows why a 2-hour football game in the same
 air is a far bigger deal than a 1-hour grocery run.
 """
-from .activities import LIMITS
+from .activities import limits_for
 from .estimate import parse_ts
 from .profile import IST
 from .weather import at, daylight_minutes
@@ -53,7 +53,7 @@ def score_window(hours, activity, weather):
     """
     n = len(hours)
     starts = [parse_ts(h["start"]) for h in hours]
-    fine = LIMITS[activity["intensity"]][0]
+    fine = limits_for(activity)[0]
     worst = max(h["high"] for h in hours)
     parts = {"air": round(100 * worst / fine, 1)}
 

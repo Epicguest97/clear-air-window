@@ -86,16 +86,33 @@ ACTIVITIES = {
 # Worst-likely PM2.5 limits: (fine, caution). Above caution: avoid / go indoors.
 LIMITS = {"high": (60, 120), "medium": (90, 200), "low": (120, 250)}
 
+# People more sensitive to fine particles (asthma, heart or lung conditions, children,
+# over-65s, pregnancy) get tighter limits. 0.6 is a conservative judgement call, not a
+# clinical threshold: it turns "fine" for hard sport from 60 into 36 µg/m³.
+SENSITIVE_FACTOR = 0.6
+
 
 def get_activity(key):
     return ACTIVITIES.get(key)
+
+
+def for_person(activity, sensitive=False):
+    """The activity's criteria, with tighter limits if someone in the group is sensitive."""
+    if not sensitive:
+        return activity
+    fine, caution = LIMITS[activity["intensity"]]
+    return {**activity, "sensitive": True, "limits": (round(fine * SENSITIVE_FACTOR), round(caution * SENSITIVE_FACTOR))}
+
+
+def limits_for(activity):
+    return tuple(activity.get("limits") or LIMITS[activity["intensity"]])
 
 
 def verdict(activity, high):
     """'go' | 'caution' | 'avoid' | 'unknown' for a worst-likely PM2.5."""
     if high is None:
         return "unknown"
-    fine, caution = LIMITS[activity["intensity"]]
+    fine, caution = limits_for(activity)
     if high <= fine:
         return "go"
     if high <= caution:
@@ -103,8 +120,8 @@ def verdict(activity, high):
     return "avoid"
 
 
-def advice(activity_key, high):
-    a = ACTIVITIES[activity_key]
+def advice(activity_key, high, activity=None):
+    a = activity or ACTIVITIES[activity_key]
     v = verdict(a, high)
     if v == "unknown":
         return "No reliable air data near you right now."
@@ -127,6 +144,20 @@ def advice(activity_key, high):
     }[v]
 
 
+def mask_advice(activity_key, high, activity=None):
+    """One plain line on masks (and medication for sensitive people), or None."""
+    a = activity or ACTIVITIES[activity_key]
+    if high is None:
+        return None
+    fine, _ = limits_for(a)
+    meds = " Carry an inhaler or any prescribed medication." if a.get("sensitive") else ""
+    if high <= fine:
+        return ("Air is within the limit for sensitive people." + meds) if meds else None
+    if a["intensity"] == "low" or (activity_key == "run" and high <= limits_for(a)[1]):
+        return "Wear a well-fitted N95 outside: cloth and surgical masks do little against PM2.5." + meds
+    return "A mask makes hard exercise hard to breathe through, so lower the intensity or play indoors instead." + meds
+
+
 def group_advice(activity_key, people):
     """Plain suggestion for how a group of this size fits the activity."""
     n = max(1, int(people))
@@ -137,9 +168,9 @@ def group_advice(activity_key, people):
                 if short == 0:
                     return {"text": f"{n} is exactly a {fmt} game.", "short_by": 0, "format": fmt}
                 if n >= size * 0.7:
-                    return {"text": f"{fmt} needs {size}. You're {short} short. Post a game below to find players.", "short_by": short, "format": fmt}
+                    return {"text": f"{fmt} needs {size}. You're {short} short. Bring a few friends, or play a smaller format.", "short_by": short, "format": fmt}
         if n < 7:
-            return {"text": f"{n} is small for a match. Try a 3v3 on a small turf, or post a game to find a 5-a-side.", "short_by": 10 - n, "format": "small-sided"}
+            return {"text": f"{n} is small for a match. Try a 3v3 on a small turf.", "short_by": 10 - n, "format": "small-sided"}
         return {"text": f"{n} players: book two turfs, or run 11-a-side with rolling subs.", "short_by": 0, "format": "11-a-side"}
     if activity_key == "cricket":
         if n <= 6:
@@ -153,7 +184,7 @@ def group_advice(activity_key, people):
     if activity_key in ("badminton", "tennis"):
         courts = math.ceil(n / 4)
         if n == 1:
-            return {"text": "You need a partner. Post a game below.", "short_by": 1, "format": "singles"}
+            return {"text": "You need a partner for singles.", "short_by": 1, "format": "singles"}
         return {"text": f"{n} people: {courts} court{'s' if courts > 1 else ''} for doubles{', rotate in' if n % 4 else ''}.", "short_by": 0, "format": "doubles", "courts": courts}
     if activity_key == "basketball":
         if n < 6:
@@ -161,5 +192,5 @@ def group_advice(activity_key, people):
         short = max(0, 10 - n)
         return {"text": f"Full-court 5v5{f', {short} short' if short else ''}.", "short_by": short, "format": "5v5"}
     if activity_key == "run":
-        return {"text": "Running with others? Post a group run below.", "short_by": 0, "format": "run"}
+        return {"text": "Running together? Keep to the slowest runner's pace.", "short_by": 0, "format": "run"}
     return {"text": "", "short_by": 0, "format": None}

@@ -11,8 +11,7 @@ GET    /grounds     list grounds
 POST   /grounds     {name, lat, lon, id?} create or rename a ground
 DELETE /grounds/<id>
 
-Personal planning (see api/plan.py): GET /plan, GET|POST /games,
-POST /games/<id>/join|leave, POST /venues.
+Personal planning (see api/plan.py): GET /plan, GET /venues.
 """
 import base64
 import json
@@ -160,18 +159,6 @@ def route(method, path, params, event, now=None):
             return _resp(200, planner.plan(params, now))
         if method == "GET" and path == "/venues":
             return _resp(200, planner.venues(params, now))
-        if method == "GET" and path == "/games":
-            return _resp(200, planner.list_games(params, event, now))
-        if method == "POST" and path == "/games":
-            return _resp(200, planner.create_game(_parse_body(event), event, now))
-        m = re.fullmatch(r"/games/(gm-[a-f0-9]{10})/(join|leave)", path)
-        if method == "POST" and m:
-            return _resp(200, planner.join_game(m.group(1), event, now, leave=m.group(2) == "leave"))
-        m = re.fullmatch(r"/games/(gm-[a-f0-9]{10})", path)
-        if method == "DELETE" and m:
-            return _resp(200, planner.cancel_game(m.group(1), event))
-        if method == "POST" and path == "/venues":
-            return _resp(200, planner.add_venue(_parse_body(event), event, now))
     except planner.BadRequest as e:
         return _resp(400, {"error": str(e)})
     except json.JSONDecodeError:
