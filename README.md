@@ -190,9 +190,23 @@ python3 scripts/seed.py --days 7
 - The scoring weights are judgement calls, written down so they can be argued with. They are not fitted to outcomes. Captains can add their own.
 - The tuning constants (distance and staleness scales, error penalties) are reasonable defaults, not calibrated against reference monitors.
 
+## How we built it
+
+Three days, in order (times IST; the git history has the details):
+
+- **Dec 17, evening:** the original brief. Trust-weighted estimates for a captain's campus grounds: weight each station by distance and staleness, give each ground an honest uncertainty band, and rank by the worst plausible value. Then Greater Noida, where sparse stations make the uncertainty visible. Then the pivot to a personal planner: "when and where should *I* go out", with venues from OpenStreetMap.
+- **Dec 18:** a per-activity score (air, cold, fog, dark, rain, rush hour, crowds), so cricket, a run and a grocery trip get different answers in the same air. Noida, Gurgaon and Faridabad. The AWS deploy (SAM, Lambda, DynamoDB, EventBridge, Amplify), then a redesign with a custom air map.
+- **Dec 19:** a streamlining pass. We cut open games and player-added venues: they were unmoderated and only useful with a crowd. Then we added what people asked for: a sensitive-group health setting with mask advice, saved places, sharing to WhatsApp, a 3-day outlook, dark mode, a phone-first layout and an installable offline app.
+
+**Key decisions**
+- **Rank by the worst case, not the average.** A captain protecting players cares about how bad it could be.
+- **Show uncertainty instead of hiding it.** Bands widen with distance, staleness and how far ahead the projection is.
+- **Write the scoring weights down** in the README so they can be argued with, rather than presenting them as fitted.
+- **Cut features that didn't earn their place**, even working ones.
+
 ## AI tools used
 
-Built with help from **Claude Code** (Anthropic), which was used for planning, writing code, tests and this writeup. All of it was reviewed and run by the team.
+Built with help from **Claude Code** (Anthropic), which was used for planning, writing code, tests and this writeup. The team chose what to build and what to cut, set the scope and design direction, tested in the browser and on phones, and ran the deploys. Commits where Claude wrote most of the code carry a `Co-Authored-By: Claude` line. All of it was reviewed and run by the team.
 
 ## Credits
 
