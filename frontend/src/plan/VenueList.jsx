@@ -9,7 +9,7 @@ const FILTERS = [
 ];
 const PAGE = 6;
 
-export default function VenueList({ loading, error, onRetry, incomplete, venues, activity, areaName, selected, onSelect, hovered, onHover, onHostHere, showUnnamed, setShowUnnamed, onAddVenue }) {
+export default function VenueList({ loading, error, onRetry, incomplete, venues, activity, areaName, selected, onSelect, hovered, onHover, showUnnamed, setShowUnnamed }) {
   const [filter, setFilter] = useState("all");
   const [limit, setLimit] = useState(PAGE);
   const named = showUnnamed ? venues : venues.filter((v) => v.named || v.source === "community");
@@ -21,7 +21,7 @@ export default function VenueList({ loading, error, onRetry, incomplete, venues,
 
   return (
     <section className="panel venues" aria-labelledby="venues-h">
-      <header className="panel__head panel__head--row">
+      <header className="panel__head">
         <div>
           <h2 id="venues-h">{isShop ? "Shops near you" : "Places to play"}</h2>
           <p className="panel__sub">
@@ -30,7 +30,6 @@ export default function VenueList({ loading, error, onRetry, incomplete, venues,
               : "Cleanest air first, then places you can book, then the nearest. Indoor halls keep out most of the smog."}
           </p>
         </div>
-        <button className="btn btn--line btn--sm" onClick={onAddVenue}>{isShop ? "Add a shop" : "Add a place"}</button>
       </header>
 
       {!isShop && named.length > 0 && (
@@ -46,7 +45,12 @@ export default function VenueList({ loading, error, onRetry, incomplete, venues,
         </div>
       )}
 
-      {loading && <p className="loading">Finding places near you. The first search in a new area takes a few seconds…</p>}
+      {loading && (
+        <div className="skel-list" aria-busy="true">
+          {[0, 1, 2, 3].map((i) => <span key={i} className="skel skel--row" />)}
+          <p className="field__hint">Finding places near you. The first search in a new area takes a few seconds…</p>
+        </div>
+      )}
       {error && <p className="notice">Couldn't load places: {error} <button className="link-btn" onClick={onRetry}>Try again</button></p>}
       {incomplete && <p className="notice">Couldn't reach OpenStreetMap just now, so this list may be missing places. Try again in a minute.</p>}
       {!loading && !error && shown.length === 0 && (
@@ -56,7 +60,7 @@ export default function VenueList({ loading, error, onRetry, incomplete, venues,
               ? `None of the places within 8 km match "${f.label.toLowerCase()}".`
               : `No ${activity.venue_word}s listed within 8 km${hidden ? " (apart from unnamed ones)" : ""}. OpenStreetMap is thin here.`}
           </p>
-          <p>Know one? Add it with its booking link so the next person finds it.</p>
+          {filter === "all" && <p>Try a nearby area, or search for "{activity.venue_word}" on a map app.</p>}
         </div>
       )}
 
@@ -72,7 +76,7 @@ export default function VenueList({ loading, error, onRetry, incomplete, venues,
                 <span className="venue__meta">
                   {fmtKm(v.distance_km)}
                   {air.indoor === true ? ", indoor" : v.maybe_indoor ? ", may have indoor halls" : air.indoor === false ? ", outdoor" : ""}
-                  {v.source === "community" && ", added by a player"}
+                  {v.source === "community" && ", added by a player earlier"}
                   {v.private && ", may be members only"}
                   {v.price_note && `, ${v.price_note}`}
                 </span>
@@ -91,7 +95,6 @@ export default function VenueList({ loading, error, onRetry, incomplete, venues,
                   {v.phone && <a className="pill-link" href={`tel:${v.phone.replace(/[^+0-9]/g, "")}`}>Call</a>}
                   {v.website && <a className="pill-link" href={v.website} target="_blank" rel="noopener noreferrer">Website</a>}
                   {!v.bookable && v.named && !isShop && <a className="pill-link" href={searchBookingUrl(v, areaName)} target="_blank" rel="noopener noreferrer">Find booking</a>}
-                  {!isShop && <button className="pill-link" onClick={() => onHostHere(v)}>Post a game here</button>}
                 </div>
               )}
             </li>

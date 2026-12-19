@@ -9,4 +9,3 @@ export const VERDICT = {
   unknown: { label: "No air data", cls: "unknown" },
 };
 
-export const LIMITS = { high: [60, 120], medium: [90, 200], low: [120, 250] };
