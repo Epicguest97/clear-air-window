@@ -1,54 +1,85 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { API_URL, getGames, getPlan, getVenues } from "../api.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { API_URL, getPlan, getVenues } from "../api.js";
 import { CONFIDENCE_LABEL, bandFor, fmtAge, fmtKm } from "../format.js";
-import { ACTIVITIES, WHEN, loadPrefs, savePrefs } from "../prefs.js";
+import { ACTIVITIES, WHEN, loadPrefs, readSharedPlan, savePrefs, sharedPlanUrl } from "../prefs.js";
+import { planShareText, useShare, whatsappUrl } from "../share.js";
 import PlaceSearch from "../PlaceSearch.jsx";
 import AirMap, { HazeLegend, esc } from "../map/AirMap.jsx";
 import useStations from "../map/useStations.js";
-import { ActivityIcon, ActivityPicker, PeopleStepper, WhenPicker } from "./Controls.jsx";
+import MapSheet from "../components/MapSheet.jsx";
+import { ActivityIcon, ActivityPicker, HealthPicker, PeopleStepper, WhenPicker } from "./Controls.jsx";
 import SkyBand from "./SkyBand.jsx";
 import VenueList from "./VenueList.jsx";
-import Games from "./Games.jsx";
-import AddVenue from "./AddVenue.jsx";
-import { LIMITS, VERDICT } from "./links.js";
+import SavedPlaces from "./SavedPlaces.jsx";
+import DaysOutlook from "./DaysOutlook.jsx";
+import { VERDICT } from "./links.js";
+
+const LAST_PLAN = "caw.lastPlan";
+
+function initialState() {
+  const shared = readSharedPlan();
+  if (shared) {
+    // Show the shared plan, but don't let it replace this browser's own starting point.
+    const url = new URL(window.location.href);
+    for (const k of ["at", "a", "n", "w", "s", "l"]) url.searchParams.delete(k);
+    window.history.replaceState(null, "", url);
+  }
+  return { shared: !!shared, prefs: shared ? { ...loadPrefs(), ...shared } : loadPrefs() };
+}
 
 export default function PlanView({ onGroup }) {
-  const [prefs, setPrefs] = useState(loadPrefs);
+  const [init] = useState(initialState);
+  const [prefs, setPrefs] = useState(init.prefs);
+  const [viaLink, setViaLink] = useState(init.shared);
   const [plan, setPlan] = useState(null);
+  const [staleAt, setStaleAt] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState(null);
-  const [pickMode, setPickMode] = useState(null);
+  const [picking, setPicking] = useState(false);
   const [showUnnamed, setShowUnnamed] = useState(false);
-  const [addingVenue, setAddingVenue] = useState(false);
-  const [venuePoint, setVenuePoint] = useState(null);
-  const [hostDraft, setHostDraft] = useState(null);
   const [venues, setVenues] = useState(null);
   const [venuesError, setVenuesError] = useState(null);
-  const [editing, setEditing] = useState(() => !loadPrefs().home);
+  const [editing, setEditing] = useState(() => !init.prefs.home);
   const [hovered, setHovered] = useState(null);
   const stations = useStations();
+  const sensitive = prefs.health === "sensitive";
 
   const update = (patch) => {
     const next = { ...prefs, ...patch };
     setPrefs(next);
-    savePrefs(next);
+    if (patch.home) setViaLink(false);
+    // While looking at a shared plan, keep this browser's own starting point saved.
+    savePrefs(viaLink && !patch.home ? { ...next, home: loadPrefs().home } : next);
   };
+
+  const people = prefs.activity === "errands" ? 1 : prefs.people;
+  const planKey = prefs.home ? JSON.stringify([prefs.home.lat.toFixed(3), prefs.home.lon.toFixed(3), prefs.activity, people, prefs.when || [], sensitive]) : "";
 
   const load = useCallback(async () => {
     if (!prefs.home) return;
     setLoading(true);
     try {
-      const p = await getPlan({ ...prefs.home, activity: prefs.activity, people: prefs.activity === "errands" ? 1 : prefs.people, when: prefs.when || [] });
+      const p = await getPlan({ ...prefs.home, activity: prefs.activity, people, when: prefs.when || [], sensitive });
       setPlan(p);
       setError(null);
+      setStaleAt(null);
+      try { localStorage.setItem(LAST_PLAN, JSON.stringify({ key: planKey, at: Date.now(), plan: p })); } catch { /* storage full */ }
     } catch (e) {
-      setError(e.message);
-      setPlan(null);
+      const last = readLastPlan();
+      if (last?.key === planKey) {
+        // Offline or the API is down: show the last answer for this exact question, clearly dated.
+        setPlan(last.plan);
+        setStaleAt(last.at);
+        setError(null);
+      } else {
+        setError(e.message);
+        setPlan(null);
+      }
     } finally {
       setLoading(false);
     }
-  }, [prefs.home?.lat, prefs.home?.lon, prefs.activity, prefs.people, (prefs.when || []).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [planKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const t = setTimeout(load, 250);
@@ -60,21 +91,16 @@ export default function PlanView({ onGroup }) {
     setVenues(null);
     setVenuesError(null);
     try {
-      setVenues(await getVenues({ ...prefs.home, activity: prefs.activity }));
+      setVenues(await getVenues({ ...prefs.home, activity: prefs.activity, sensitive }));
     } catch (e) {
       setVenuesError(e.message);
     }
-  }, [prefs.home?.lat, prefs.home?.lon, prefs.activity]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [prefs.home?.lat, prefs.home?.lon, prefs.activity, sensitive]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { loadVenues(); }, [loadVenues]);
 
   const venueList = venues?.venues || [];
   const shownVenues = showUnnamed ? venueList : venueList.filter((v) => v.named || v.source === "community");
-
-  async function refreshGames() {
-    const games = await getGames({ ...prefs.home, activity: prefs.activity });
-    setPlan((p) => ({ ...p, games }));
-  }
 
   function setHome(pt) {
     update({ home: pt });
@@ -83,10 +109,8 @@ export default function PlanView({ onGroup }) {
   }
 
   function onPick(pt) {
-    if (pickMode === "home") setHome({ ...pt, label: "A spot on the map" });
-    if (pickMode === "venue") setVenuePoint(pt);
-    if (pickMode === "game") setHostDraft((d) => ({ ...(d || {}), ...pt }));
-    setPickMode(null);
+    if (picking) setHome({ ...pt, label: "A spot on the map" });
+    setPicking(false);
   }
 
   const markers = useMemo(() => {
@@ -100,13 +124,9 @@ export default function PlanView({ onGroup }) {
         html: `<span class="pin-v pin-v--${vd} ${isSel ? "is-sel" : ""} ${isHover ? "is-hover" : ""}"><i></i><b>${esc(v.name)}</b></span>`,
       });
     }
-    for (const g of plan?.games || []) {
-      out.push({ key: `g-${g.id}`, lat: g.lat, lon: g.lon, z: 30, title: `${g.venue_name}: ${g.spots_left} spots left`, html: `<span class="pin-g">${g.spots_left}</span>` });
-    }
     if (prefs.home) out.push({ key: "home", lat: prefs.home.lat, lon: prefs.home.lon, z: 50, html: `<span class="pin-you">You</span>` });
-    if (venuePoint && (pickMode === "venue" || addingVenue)) out.push({ key: "pending", lat: venuePoint.lat, lon: venuePoint.lon, z: 60, html: `<span class="pin-pending"></span>` });
     return out;
-  }, [shownVenues, plan?.games, prefs.home, selected, hovered, venuePoint, pickMode, addingVenue]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shownVenues, prefs.home, selected, hovered]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selVenue = venueList.find((v) => v.id === selected);
   const fit = prefs.home ? (selVenue ? [[prefs.home.lat, prefs.home.lon], [selVenue.lat, selVenue.lon]] : [[prefs.home.lat, prefs.home.lon]]) : null;
@@ -114,11 +134,24 @@ export default function PlanView({ onGroup }) {
 
   const best = plan?.best_windows?.[0];
   const area = plan?.location?.region_name || "";
-  const pickHint = pickMode === "home" ? "Tap where you're starting from" : pickMode === "venue" ? "Tap where the place is" : pickMode === "game" ? "Tap where the game is" : null;
 
   return (
     <div className="split">
       <div className="split__panel">
+        {viaLink && (
+          <p className="notice notice--info">
+            You're looking at a plan someone shared.{" "}
+            <button type="button" className="link-btn" onClick={() => { const own = loadPrefs(); setViaLink(false); setPrefs(own); setEditing(!own.home); }}>Back to my own plan</button>
+          </p>
+        )}
+
+        <SavedPlaces
+          places={prefs.places}
+          home={editing ? null : prefs.home}
+          onChoose={setHome}
+          onChange={(places) => update({ places })}
+        />
+
         {prefs.home && !editing ? (
           <section className="summary" aria-label="Your plan">
             <ActivityIcon k={prefs.activity} />
@@ -134,8 +167,8 @@ export default function PlanView({ onGroup }) {
               <div className="intro">
                 <h1>Find the cleanest hour to play.</h1>
                 <p>
-                  Winter smog in Delhi NCR thickens overnight and thins in the afternoon. Tell us where you're starting from and what you're playing.
-                  We'll find the best time, places nearby and people to play with.
+                  Winter smog in Delhi NCR thickens overnight and thins in the afternoon. Tell us where you're starting from and what you're playing,
+                  and we'll find the best time and places nearby.
                 </p>
               </div>
             )}
@@ -144,25 +177,21 @@ export default function PlanView({ onGroup }) {
               <PlaceSearch
                 inputId="home-search"
                 value={prefs.home}
+                saved={prefs.places}
                 onChange={setHome}
-                onPickOnMap={() => setPickMode(pickMode === "home" ? null : "home")}
-                picking={pickMode === "home"}
+                onPickOnMap={() => setPicking(!picking)}
+                picking={picking}
               />
             </div>
             <ActivityPicker value={prefs.activity} onChange={(activity) => update({ activity })} />
-            {prefs.activity !== "errands" && <PeopleStepper value={prefs.people} onChange={(people) => update({ people })} />}
+            {prefs.activity !== "errands" && <PeopleStepper value={prefs.people} onChange={(n) => update({ people: n })} />}
             <WhenPicker value={prefs.when || []} onChange={(when) => update({ when })} />
+            <HealthPicker value={prefs.health} onChange={(health) => update({ health })} />
             {prefs.home && <button type="button" className="btn ask__done" onClick={() => setEditing(false)}>Show my plan</button>}
           </section>
         )}
 
         {!prefs.home && <NcrNow stations={stations} />}
-
-        {prefs.home && prefs.activity !== "errands" && prefs.people >= 3 && !editing && (
-          <button type="button" className="group-nudge" onClick={onGroup}>
-            <span>Coming from different places?</span> Find a spot that's fair for all {prefs.people} of you.
-          </button>
-        )}
 
         {error && (
           <div className="alert" role="alert">
@@ -171,21 +200,25 @@ export default function PlanView({ onGroup }) {
           </div>
         )}
 
-        {prefs.home && !plan && loading && <p className="loading">Checking the air near you…</p>}
+        {prefs.home && !plan && loading && <AnswerSkeleton />}
 
         {plan && prefs.home && (
           <>
-            <Answer plan={plan} best={best} loading={loading} />
-
-            {addingVenue && (
-              <AddVenue
-                activity={prefs.activity}
-                point={venuePoint}
-                onNeedPoint={() => setPickMode("venue")}
-                onCancel={() => { setAddingVenue(false); setVenuePoint(null); setPickMode(null); }}
-                onDone={async () => { setAddingVenue(false); setVenuePoint(null); await loadVenues(); }}
-              />
+            {staleAt && (
+              <p className="notice">
+                Can't reach the server, so this is the plan from {new Date(staleAt).toLocaleString("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" })}. The air may have changed.{" "}
+                <button className="link-btn" onClick={load}>Try again</button>
+              </p>
             )}
+            <Answer plan={plan} best={best} loading={loading} prefs={prefs} venue={selVenue} />
+            <DaysOutlook days={plan.days} activity={plan.activity} />
+
+            {prefs.activity !== "errands" && prefs.people >= 3 && !editing && (
+              <button type="button" className="group-nudge" onClick={onGroup}>
+                <span>Coming from different places?</span> Find a spot that's fair for all {prefs.people} of you.
+              </button>
+            )}
+
             <VenueList
               loading={!venues && !venuesError}
               error={venuesError}
@@ -200,32 +233,13 @@ export default function PlanView({ onGroup }) {
               onHover={setHovered}
               showUnnamed={showUnnamed}
               setShowUnnamed={setShowUnnamed}
-              onAddVenue={() => { setAddingVenue(true); setPickMode("venue"); }}
-              onHostHere={(v) => {
-                setHostDraft({ venue_name: v.name, venue_id: v.id, lat: v.lat, lon: v.lon, booking_url: v.booking_url || "" });
-                document.getElementById("games-h")?.scrollIntoView({ behavior: "smooth", block: "start" });
-              }}
             />
-
-            {plan.activity.key !== "errands" && (
-              <Games
-                games={plan.games}
-                activity={plan.activity}
-                hostDraft={hostDraft}
-                setHostDraft={setHostDraft}
-                defaultStart={best?.start}
-                defaultNeeded={plan.group?.short_by || 2}
-                point={prefs.home}
-                onNeedPoint={() => setPickMode("game")}
-                onChanged={refreshGames}
-              />
-            )}
             <Footer />
           </>
         )}
       </div>
 
-      <div className="split__map">
+      <MapSheet picking={picking} onCancelPick={() => setPicking(false)}>
         <AirMap
           haze={stations}
           markers={markers}
@@ -233,9 +247,9 @@ export default function PlanView({ onGroup }) {
           fit={fit}
           fitKey={`${prefs.home?.lat},${prefs.home?.lon}|${selected || ""}`}
           focus={prefs.home}
-          pickHint={pickHint}
+          pickHint={picking ? "Tap where you're starting from" : null}
           onPick={onPick}
-          label="Map of air quality, places to play and open games"
+          label="Map of air quality and places to play"
           legend={
             <HazeLegend>
               {prefs.home && (
@@ -244,14 +258,33 @@ export default function PlanView({ onGroup }) {
                   <li><i className="key key--caution" />Go easy</li>
                   <li><i className="key key--avoid" />Too smoggy</li>
                   <li><i className="key key--indoor" />Indoor</li>
-                  {plan?.games?.length > 0 && <li><i className="key key--game" />Open game</li>}
                 </>
               )}
             </HazeLegend>
           }
         />
-      </div>
+      </MapSheet>
     </div>
+  );
+}
+
+function readLastPlan() {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_PLAN));
+  } catch {
+    return null;
+  }
+}
+
+function AnswerSkeleton() {
+  return (
+    <section className="answer skel-answer" aria-busy="true" aria-label="Checking the air near you">
+      <span className="skel skel--line" style={{ width: "45%" }} />
+      <span className="skel skel--big" />
+      <span className="skel skel--line" style={{ width: "70%" }} />
+      <span className="skel skel--sky" />
+      <span className="sr-only">Checking the air near you…</span>
+    </section>
   );
 }
 
@@ -259,7 +292,7 @@ function describePlan(p) {
   const a = ACTIVITIES.find((x) => x.key === p.activity)?.label || p.activity;
   const who = p.activity === "errands" ? "" : `, ${p.people} ${p.people === 1 ? "person" : "people"}`;
   const when = p.when?.length ? WHEN.filter((w) => p.when.includes(w.key)).map((w) => w.label.toLowerCase()).join(" or ") : "any time";
-  return `${a}${who}, ${when}`;
+  return `${a}${who}, ${when}${p.health === "sensitive" ? ", stricter limits" : ""}`;
 }
 
 // The landing snapshot: what the air is doing across NCR right now, from the same stations as the map.
@@ -300,14 +333,27 @@ export function Footer() {
     <footer className="foot">
       <p>
         Air readings come from CPCB stations via OpenAQ and data.gov.in, collected every 15 minutes. Weather and the PM2.5 forecast come from Open-Meteo.
-        Places come from OpenStreetMap and from players. Health guidance is general, not medical advice. Your location stays in this browser;
+        Places come from OpenStreetMap. Health guidance is general, not medical advice. Your location stays in this browser;
         requests use it rounded to about 100 m.
       </p>
     </footer>
   );
 }
 
-function Answer({ plan, best, loading }) {
+function Answer({ plan, best, loading, prefs, venue }) {
+  const ref = useRef(null);
+  const [pinned, setPinned] = useState(false);
+  const [shareState, share] = useShare();
+
+  // Once the big answer scrolls out of view, keep a compact copy pinned at the top.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setPinned(!e.isIntersecting && e.boundingClientRect.top < 0), { rootMargin: "-80px 0px 0px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [best?.start]);
+
   const a = plan.activity;
   const now = plan.right_now;
   const nowVd = now ? VERDICT[now.verdict] : null;
@@ -331,8 +377,21 @@ function Answer({ plan, best, loading }) {
     );
   }
   const band = bandFor(best.value);
+  const shareText = planShareText({ plan, best, band, place: prefs.home.label, venue, sensitive: plan.sensitive });
+  const shareUrl = sharedPlanUrl(prefs);
+  const onShare = () => share({ title: "Clear Air Window", text: shareText, url: shareUrl });
+  const vd = VERDICT[best.verdict] || VERDICT.unknown;
   return (
-    <section className={`answer ${loading ? "is-loading" : ""}`} aria-live="polite" aria-labelledby="answer-h">
+    <>
+    {pinned && (
+      <div className="answer-mini" role="status">
+        <ActivityIcon k={a.key} />
+        <span className="answer-mini__time">{best.now ? "Now" : best.label}<small>{!best.now && best.day.toLowerCase()}</small></span>
+        <span className={`tag tag--${vd.cls}`}>{Math.round(best.low)}–{Math.round(best.high)}</span>
+        <button type="button" className="btn btn--sm" onClick={onShare}>{shareState === "copied" ? "Copied" : "Share"}</button>
+      </div>
+    )}
+    <section ref={ref} className={`answer ${loading ? "is-loading" : ""}`} aria-live="polite" aria-labelledby="answer-h">
       <h2 id="answer-h" className="answer__lead">{best.verdict === "avoid" ? `Least smoggy time to ${what}` : `Best time to ${what}`}</h2>
       <p className="answer__time">
         <span className="score">{best.now ? "Now" : best.label}</span>
@@ -344,9 +403,18 @@ function Answer({ plan, best, loading }) {
       </p>
       <p className="answer__advice">{best.advice}</p>
 
-      <SkyBand hourly={plan.hourly} best={best} limits={LIMITS[plan.activity.intensity]} />
+      <div className="answer__share">
+        <button type="button" className="btn btn--sm" onClick={onShare}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3M6 7l4-4 4 4M4 11v5h12v-5" /></svg>
+          {shareState === "copied" ? "Link copied" : "Share this plan"}
+        </button>
+        <a className="btn btn--sm btn--line" href={whatsappUrl(shareText, shareUrl)} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      </div>
+
+      <SkyBand hourly={plan.hourly} best={best} limits={plan.limits} />
 
       <ul className="facts">
+        {plan.mask && <li className={plan.sensitive ? "facts__health" : ""}>{plan.mask}</li>}
         {nowVd && !best.now && (
           <li>Right now: <span className={`tag tag--${nowVd.cls}`}>{nowVd.label}</span>, up to {Math.round(now.high)} µg/m³.</li>
         )}
@@ -379,6 +447,7 @@ function Answer({ plan, best, loading }) {
         </p>
       </details>
     </section>
+    </>
   );
 }
 
@@ -419,7 +488,7 @@ function HowWePick({ plan, best }) {
     <div className="how">
       <p>Every possible {plan.activity.duration_h}-hour window gets a score. The lowest wins.</p>
       <ul>
-        <li><b>Air</b> is 100 × worst likely PM2.5 ÷ {fine}, the "fine" level for {plan.activity.intensity}-intensity activity. This dominates.</li>
+        <li><b>Air</b> is 100 × worst likely PM2.5 ÷ {fine}, the "fine" level for {plan.activity.intensity}-intensity activity{plan.sensitive ? ", tightened by 40% for sensitive people" : ""}. This dominates.</li>
         <li><b>Cold</b> adds 4 per °C below {c.cold_min_c}°C.</li>
         <li><b>Fog</b> adds {Math.round(60 * c.fog_weight)} × the share of hours under 1 km visibility.</li>
         <li><b>After dark</b> is {c.dark === "exclude" ? "not allowed: this needs daylight." : `${c.dark} × the share of the window after sunset.`}</li>
