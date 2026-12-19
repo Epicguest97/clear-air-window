@@ -7,6 +7,7 @@ import { Footer } from "./plan/PlanView.jsx";
 import WindowGrid from "./components/WindowGrid.jsx";
 import StationList from "./components/StationList.jsx";
 import AddGround from "./components/AddGround.jsx";
+import MapSheet from "./components/MapSheet.jsx";
 
 const REFRESH_MS = 5 * 60 * 1000;
 const FALLBACK_REGIONS = [
@@ -166,7 +167,7 @@ export default function GroundsView() {
           </>
         )}
       </div>
-      <div className="split__map">
+      <MapSheet picking={addMode && !pending} onCancelPick={() => { setAddMode(false); setPending(null); }}>
         {data ? (
           <GroundsMap
             region={data.region}
@@ -179,7 +180,7 @@ export default function GroundsView() {
             pending={pending}
           />
         ) : <div className="airmap airmap--blank" />}
-      </div>
+      </MapSheet>
     </div>
   );
 }
