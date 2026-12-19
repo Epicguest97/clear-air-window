@@ -2,7 +2,7 @@
 // Fog-grey land, muted water and parks, and the places you can actually play
 // (pitches, stadiums, tracks) picked out in grass green. The air is drawn on top.
 
-export const C = {
+const LIGHT = {
   land: "#E8EBEC",
   residential: "#E2E6E7",
   campus: "#DEE1E9",
@@ -21,6 +21,34 @@ export const C = {
   label: "#5E6B76",
   labelStrong: "#2C3842",
   halo: "#EEF0F1",
+  boundary: "#9AA5AC",
+  waterLabel: "#5C7A8C",
+  metroDot: "#FFFFFF",
+};
+
+// Night: ink land, roads a step lighter, labels pale. The smog layer stays the same colours.
+const DARK = {
+  land: "#121920",
+  residential: "#161E26",
+  campus: "#18202C",
+  grass: "#16241D",
+  wood: "#17271F",
+  water: "#0D1F2C",
+  pitch: "#1B3322",
+  pitchLine: "#4C7D46",
+  building: "#1B242D",
+  roadCase: "#0B1116",
+  road: "#27323C",
+  major: "#33414D",
+  majorCase: "#0A0F13",
+  rail: "#36424C",
+  metro: "#9B82D0",
+  label: "#8794A0",
+  labelStrong: "#D3DAE0",
+  halo: "#121920",
+  boundary: "#4A5862",
+  waterLabel: "#6F95AE",
+  metroDot: "#121920",
 };
 
 const FONT = ["Noto Sans Regular"];
@@ -28,7 +56,8 @@ const FONT_BOLD = ["Noto Sans Bold"];
 
 const roadWidth = (base, extra = 0) => ["interpolate", ["exponential", 1.6], ["zoom"], 9, base * 0.4 + extra * 0.5, 13, base * 1.6 + extra, 17, base * 9 + extra];
 
-export function airStyle() {
+export function airStyle(theme = "light") {
+  const C = theme === "dark" ? DARK : LIGHT;
   return {
     version: 8,
     glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
@@ -162,7 +191,7 @@ export function airStyle() {
         source: "omt",
         "source-layer": "boundary",
         filter: ["<=", ["get", "admin_level"], 4],
-        paint: { "line-color": "#9AA5AC", "line-width": 1, "line-dasharray": [4, 2, 1, 2] },
+        paint: { "line-color": C.boundary, "line-width": 1, "line-dasharray": [4, 2, 1, 2] },
       },
       // Delhi Metro: how most students actually get to a venue.
       {
@@ -203,7 +232,7 @@ export function airStyle() {
         minzoom: 10,
         filter: ["==", ["geometry-type"], g],
         layout: { "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]], "text-font": ["Noto Sans Italic"], "text-size": 12, "symbol-placement": g === "LineString" ? "line" : "point" },
-        paint: { "text-color": "#5C7A8C", "text-halo-color": C.halo, "text-halo-width": 1.5 },
+        paint: { "text-color": C.waterLabel, "text-halo-color": C.halo, "text-halo-width": 1.5 },
       })),
       {
         id: "metro-station",
@@ -212,7 +241,7 @@ export function airStyle() {
         "source-layer": "poi",
         minzoom: 12.5,
         filter: ["all", ["==", ["get", "class"], "railway"], ["in", ["get", "subclass"], ["literal", ["subway", "station", "halt", "light_rail"]]]],
-        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 12.5, 2.5, 16, 5], "circle-color": "#FFFFFF", "circle-stroke-color": C.metro, "circle-stroke-width": 1.8 },
+        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 12.5, 2.5, 16, 5], "circle-color": C.metroDot, "circle-stroke-color": C.metro, "circle-stroke-width": 1.8 },
       },
       {
         id: "metro-station-label",

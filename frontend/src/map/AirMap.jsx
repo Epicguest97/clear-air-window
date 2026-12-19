@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { FIRST_LABEL_LAYER, aqiColorExpr, airStyle } from "./style.js";
 import { renderHazeField } from "./hazeField.js";
+import { useTheme } from "../theme.jsx";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -42,7 +43,20 @@ const fmtAge = (m) => (m < 0 ? "" : m < 60 ? `${m} min ago` : `${Math.round(m / 
  *  fit      [[lat,lon], ...] to frame; refits whenever fitKey changes
  *  pickHint text shown while the next click sets a point; onPick({lat, lon})
  */
-export default function AirMap({ haze, markers = [], links = [], fit, fitKey, focus, pickHint, onPick, label, legend, className = "" }) {
+// Map overlay colours that sit on the basemap, per theme.
+const INK = {
+  light: { stationFill: "#FAFBFB", text: "#2C3842", halo: "#FAFBFB", stationLink: "#17212B", casing: "#FAFBFB" },
+  dark: { stationFill: "#121920", text: "#D3DAE0", halo: "#121920", stationLink: "#D3DAE0", casing: "#121920" },
+};
+
+/** A new map per theme: swapping styles on a live map would drop the overlay layers. */
+export default function AirMap(props) {
+  const theme = useTheme();
+  return <AirMapInner key={theme} theme={theme} {...props} />;
+}
+
+function AirMapInner({ theme, haze, markers = [], links = [], fit, fitKey, focus, pickHint, onPick, label, legend, className = "" }) {
+  const ink = INK[theme] || INK.light;
   const el = useRef(null);
   const map = useRef(null);
   const live = useRef([]);
@@ -54,7 +68,7 @@ export default function AirMap({ haze, markers = [], links = [], fit, fitKey, fo
   useEffect(() => {
     const m = new maplibregl.Map({
       container: el.current,
-      style: airStyle(),
+      style: airStyle(theme),
       center: focus ? [focus.lon, focus.lat] : NCR.center,
       zoom: focus ? 12.5 : NCR.zoom,
       minZoom: 8.5,
@@ -75,7 +89,7 @@ export default function AirMap({ haze, markers = [], links = [], fit, fitKey, fo
         source: "stations",
         minzoom: 10,
         paint: {
-          "circle-color": "#FAFBFB",
+          "circle-color": ink.stationFill,
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 2, 14, 4],
           "circle-stroke-color": aqiColorExpr(),
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 10, 1.5, 14, 2.5],
@@ -89,15 +103,15 @@ export default function AirMap({ haze, markers = [], links = [], fit, fitKey, fo
         source: "stations",
         minzoom: 13,
         layout: { "text-field": ["to-string", ["round", ["get", "value"]]], "text-font": ["Noto Sans Bold"], "text-size": 10, "text-offset": [0, 1.1], "text-anchor": "top" },
-        paint: { "text-color": "#2C3842", "text-halo-color": "#FAFBFB", "text-halo-width": 1.5, "text-opacity": ["case", ["==", ["get", "fresh"], 1], 1, 0.55] },
+        paint: { "text-color": ink.text, "text-halo-color": ink.halo, "text-halo-width": 1.5, "text-opacity": ["case", ["==", ["get", "fresh"], 1], 1, 0.55] },
       });
       const linkPaint = (dashed) => ({
-        "line-color": ["match", ["get", "kind"], "station", "#17212B", "#2E5BDB"],
+        "line-color": ["match", ["get", "kind"], "station", ink.stationLink, theme === "dark" ? "#7C9BFF" : "#2E5BDB"],
         "line-width": ["get", "width"],
         "line-opacity": ["get", "opacity"],
         ...(dashed ? { "line-dasharray": [1.5, 2] } : {}),
       });
-      m.addLayer({ id: "links-casing", type: "line", source: "links", layout: { "line-cap": "round" }, paint: { "line-color": "#FAFBFB", "line-width": ["+", ["get", "width"], 3], "line-opacity": 0.75 } }, "stations");
+      m.addLayer({ id: "links-casing", type: "line", source: "links", layout: { "line-cap": "round" }, paint: { "line-color": ink.casing, "line-width": ["+", ["get", "width"], 3], "line-opacity": 0.75 } }, "stations");
       m.addLayer({ id: "links-solid", type: "line", source: "links", filter: ["==", ["get", "dashed"], 0], layout: { "line-cap": "round" }, paint: linkPaint(false) }, "stations");
       m.addLayer({ id: "links-dashed", type: "line", source: "links", filter: ["==", ["get", "dashed"], 1], layout: { "line-cap": "round" }, paint: linkPaint(true) }, "stations");
 
@@ -114,7 +128,10 @@ export default function AirMap({ haze, markers = [], links = [], fit, fitKey, fo
       if (cb.current.pickHint && cb.current.onPick) cb.current.onPick({ lat: e.lngLat.lat, lon: e.lngLat.lng });
     });
     map.current = m;
-    return () => m.remove();
+    // The map sheet on phones grows and shrinks; keep the canvas in step with its box.
+    const ro = new ResizeObserver(() => m.resize());
+    ro.observe(el.current);
+    return () => { ro.disconnect(); m.remove(); };
   }, []);
 
   // The smog surface, rebuilt only when the stations change.
