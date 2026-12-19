@@ -6,9 +6,9 @@ Tell it where you are, what you want to do (football on a turf, cricket, badmint
 
 - **When:** the cleanest hour or window in the next 24 h for that activity, with an honest uncertainty range.
 - **Where:** places near you to do it, with the air at each, indoor options flagged, and links to book, call or get directions.
-- **Who:** open games nearby that need players, and a way to post your own ("5-a-side at 6 PM, need 2").
+- **With whom:** a "with a group" view that finds a place that's fair for everyone's trip, and the cleanest time to meet there.
 
-There's also a **campus grounds** view for a cricket captain comparing their own grounds (the original hackathon brief).
+It works on a phone like an app: installable, with your places saved for one-tap switching and a plan you can share on WhatsApp. There's also a **campus grounds** view for a cricket captain comparing their own grounds (the original hackathon brief).
 
 Built for WeMakeDevs × AWS Winter Hacks (Dec 17–20, 2026).
 
@@ -80,11 +80,14 @@ The app shows the breakdown for the chosen window ("Score 389: Air 389. Around 1
 ### Plan an outing (the main screen)
 
 1. **You:** "Use my location", pick an area, or click the map. The location stays in your browser; the API gets it rounded to about 100 m.
-2. **Activity and group size.** Intensity changes the limits: a footballer sprinting breathes far more air than someone walking to the shop, so "fine" is ≤60 µg/m³ for football or running, ≤90 for badminton and ≤120 for errands (`backend/src/core/activities.py`). Group size gets practical advice, e.g. "5-a-side needs 10. You're 1 short. Post a game below to find players", or "6 people: 2 courts for doubles".
+2. **Activity and group size.** Intensity changes the limits: a footballer sprinting breathes far more air than someone walking to the shop, so "fine" is ≤60 µg/m³ for football or running, ≤90 for badminton and ≤120 for errands (`backend/src/core/activities.py`). Group size gets practical advice, e.g. "5-a-side needs 10. You're 1 short.", or "6 people: 2 courts for doubles".
+   **Anyone sensitive?** One tick for asthma, heart or lung conditions, kids, over-65s or pregnancy tightens every limit by 40% (football's "fine" goes from 60 to 36 µg/m³), which changes the verdicts, the best window and the venue colours. The answer adds a mask line: an N95 for errands or a walk, and for hard sport, plainly, that a mask makes it hard to breathe, so lower the intensity or go indoors. Sensitive mode also reminds people to carry prescribed medication.
 3. **Answer:** "Best time to play football: tomorrow 2–3 PM", with the likely range and plain advice. When every hour is bad, it says "least smoggy time" and points to indoor venues instead of pretending.
 4. **24-hour strip:** each hour's likely range drawn as haze, with the activity's limits marked and the best window outlined.
-5. **Places near you** (`backend/src/core/venues.py`): sports pitches, sports centres, parks and grocery shops from **OpenStreetMap**, plus places **added by players** with their booking link, phone and price. They're ranked by air at the venue now, then by whether you can book them, then distance. Links: Book, Website, Call, Directions, or "Find booking" (a web search) when OSM has no contact. Courts that look private (societies, campuses) are flagged, and unnamed ones are hidden by default.
-6. **Open games** (`backend/src/api/plan.py`): post a game at a venue and time with the number of players needed. Others within 15 km see it, along with the projected air for that place and hour, and tap "I'm in". There are no accounts: a random id in your browser stops double-joins and lets you cancel your own game. Games expire automatically (DynamoDB TTL).
+5. **Places near you** (`backend/src/core/venues.py`): sports pitches, sports centres, parks and grocery shops from **OpenStreetMap**, They're ranked by air at the venue now, then by whether you can book them, then distance. Links: Book, Website, Call, Directions, or "Find booking" (a web search) when OSM has no contact. Courts that look private (societies, campuses) are flagged, and unnamed ones are hidden by default.
+6. **Your places:** save Home, Office, College or your own name, then switch between them with one tap. They also appear at the top of the place search, including in the group view. Stored only in your browser.
+7. **Share this plan:** the phone's share sheet (or copy on desktop) and a WhatsApp button send a line like "Football, 10 of us: best time tomorrow 2–3 PM near Hauz Khas. PM2.5 likely 80–110 µg/m³ (poor)." plus a link that opens the same plan. Opening a shared link doesn't overwrite the recipient's own starting point.
+8. **On a phone:** bottom tabs, a map peek that expands to full screen, a compact answer pinned to the top while you scroll, and install to the home screen (web manifest + service worker). Offline, the app shell still loads, and the last plan for the same question is shown with the time it was fetched.
 
 ### Campus grounds view
 
@@ -110,15 +113,15 @@ EventBridge Scheduler ── every 15 min ──> Lambda: ingest (Python 3.12)
                                            Grounds   captain's grounds
                                             ▲
 Amplify Hosting (React + Vite + Leaflet) ──> Lambda: api (Function URL)
-                                              /plan /venues /games /dashboard /grounds
+                                              /plan /venues /dashboard /grounds
                                               │
                                               ├─ OpenStreetMap Overpass (venues, cached per ~11 km cell for 7 days)
-                                              └─ DynamoDB: VenueCells, Venues (player-added), Games (TTL)
+                                              └─ DynamoDB: VenueCells (OSM cache)
 ```
 
 - **EventBridge Scheduler** runs ingestion every 15 minutes with no server to manage.
 - **Lambda** fetches and normalises the readings, stores them under the time the *station* measured them (not when we fetched them), and precomputes stuck flags and daily profiles. A second Lambda serves the API.
-- **DynamoDB** holds station state, reading history (with TTL so it cleans itself up), grounds, cached OpenStreetMap venues, player-added venues, and open games (TTL removes them a few hours after they end). Joining a game is an atomic conditional update, so two people can't take the last spot.
+- **DynamoDB** holds station state, reading history (with TTL so it cleans itself up), grounds and cached OpenStreetMap venues. (The Venues and Games tables from an earlier version are still in the template so a redeploy doesn't delete their data; the API no longer writes to them.)
 - **Amplify Hosting** builds and serves the frontend from this repo (`amplify.yml`).
 - **SSM Parameter Store** holds the API keys as SecureStrings.
 - Infrastructure is defined in **AWS SAM** (`backend/template.yaml`), region `ap-south-1`.
@@ -176,8 +179,8 @@ python3 scripts/seed.py --days 7
 ## Limits and honesty notes
 
 - **No live slot availability.** Turf booking platforms don't offer public APIs, so the app links out to book rather than showing free slots.
-- **OpenStreetMap coverage is thin** for commercial turfs in NCR. Many listed courts sit inside campuses or housing societies, so those are flagged. Player-added venues fill the gap.
-- **Player content is unmoderated.** Mitigations: length limits, https-only links, no phone numbers in game posts, at most 5 upcoming games per device, and automatic expiry. A real launch would need reporting and moderation.
+- **OpenStreetMap coverage is thin** for commercial turfs in NCR. Many listed courts sit inside campuses or housing societies, so those are flagged.
+- **The sensitive-group factor (0.6) is a conservative judgement call**, not a clinical threshold. The app's health text is general guidance, not medical advice.
 - "Indoor" is only claimed when OSM marks a venue as a building or covered. Big sports complexes show "may have indoor halls".
 
 - The projection assumes tomorrow's daily cycle looks like the recent ones. A western disturbance or a rain spell will break it. The widening bands are there to say so.
